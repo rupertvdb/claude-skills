@@ -9,6 +9,7 @@ take exactly the one you want and nothing else.
 ```
 /plugin marketplace add rupertvdb/claude-skills
 /plugin install adversarial@claude-skills
+/plugin install ideate@claude-skills
 ```
 
 Then invoke it as **`/adversarial:adversarial`** (Claude Code namespaces plugin
@@ -20,7 +21,8 @@ itself.
 
 | Plugin | What it does |
 |---|---|
-| [`adversarial`](plugins/adversarial/skills/adversarial/SKILL.md) | `/adversarial:adversarial` — dispatches a fresh, hostile, **read-only** reviewer against the code or plan your session just produced. The reviewer runs in an isolated subagent with a cold context (it never sees the thread's rationalisations) and is pinned to a strong model (Opus by default), so it can't be talked into liking the work. Report-only: it returns ranked findings (BLOCKER / MAJOR / MINOR, each with a concrete failure scenario) and a SHIP / FIX-FIRST / RETHINK verdict. You decide what to act on. |
+| [`adversarial`](plugins/adversarial/skills/adversarial/SKILL.md) | `/adversarial:adversarial` dispatches a fresh, hostile, **read-only** reviewer against the code or plan your session just produced. The reviewer runs in an isolated subagent with a cold context (it never sees the thread's rationalisations) and is pinned to a strong model (Opus by default). It returns ranked findings (BLOCKER / MAJOR / MINOR, each with a concrete failure scenario) and a SHIP / FIX-FIRST / RETHINK verdict. It also checks for reinvented code and for breaks of your project's decided standards. `/adversarial:adversarial-setup-project` surveys how your project does recurring things (filters, tables, pop-ups, routes, errors), asks you which variant is the standard, and writes the standards map the reviewer reads. |
+| [`ideate`](plugins/ideate/skills/ideate/README.md) | `/ideate:ideate` is for a tricky, open-ended problem where several approaches are plausible and a wrong choice is costly. Independent agents each propose an approach through a different lens, a judge scores them against a rubric you agree first, the best are refined and red-teamed, and you get a recommendation, a runner-up and the open risks. It starts with a fit check that can say the problem is not worth a run. Recommendation only. Needs Claude Code's Workflow tool. |
 
 More coming — each future skill lands as its own plugin in `plugins/`.
 
@@ -61,13 +63,22 @@ what you're installing:
 
 - **A skill is a plain markdown file of instructions** — read the whole thing
   before installing: [SKILL.md](plugins/adversarial/skills/adversarial/SKILL.md).
-  There is **no executable code, no hooks, no scripts, no MCP servers** in this
-  repo. Nothing runs on install.
+  There are **no hooks and no MCP servers** in this repo, and nothing runs on
+  install. Two files are code, and both are short enough to read:
+  [`ideate-workflow.js`](plugins/ideate/skills/ideate/ideate-workflow.js), which
+  Claude Code's Workflow tool runs to start the `/ideate` agents (it runs only
+  when you use that skill), and
+  [`scripts/check-private-terms.sh`](scripts/check-private-terms.sh), a
+  maintainer check that no plugin installs or runs.
 - A skill only *instructs* Claude; every action Claude then takes still goes
   through Claude Code's normal permission prompts on your machine.
-- This particular skill is deliberately **read-only by design**: the reviewer
-  it dispatches is explicitly forbidden from editing files, and the skill ends
-  at a report — it never applies fixes.
+- `/adversarial` and `/ideate` are **report-only by design**: their agents are
+  told not to edit files, and each skill ends at a report or a recommendation.
+  `/adversarial-setup-project` writes one thing, the standards map under
+  `docs/architecture/standards/`, on its own branch, and stops before pushing.
+- The `/adversarial` security rows can use optional plugins from the
+  `trailofbits/skills` marketplace. Without them the review still runs and says
+  which tool was unavailable.
 
 ## License
 

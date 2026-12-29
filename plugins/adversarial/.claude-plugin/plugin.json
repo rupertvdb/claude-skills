@@ -1,10 +1,17 @@
 {
   "name": "adversarial",
-  "description": "/adversarial — dispatch a fresh, hostile, read-only reviewer (cold context, pinned to a strong model) against the code or plan this thread just produced. Report-only: it finds the fatal flaw, you decide what to fix.",
-  "version": "1.0.0",
+  "description": "/adversarial \u2014 dispatch a fresh, hostile, read-only reviewer (cold context, pinned to a strong model) against the code or plan this thread just produced. Also checks for reinvented code and for breaks of your project's decided standards, kept in a standards map that /adversarial-setup-project writes with you. Report-only: it finds the fatal flaw, you decide what to fix.",
+  "version": "2.0.0",
   "author": {
     "name": "Rupert (rupertvdb)",
     "url": "https://github.com/rupertvdb"
   },
-  "keywords": ["code-review", "red-team", "adversarial", "subagent", "quality"]
+  "keywords": [
+    "code-review",
+    "red-team",
+    "adversarial",
+    "subagent",
+    "quality",
+    "standards"
+  ]
 }
