@@ -13,6 +13,7 @@ take exactly the one you want and nothing else.
 /plugin install newthread@claude-skills
 /plugin install second-opinion@claude-skills
 /plugin install deep-audit@claude-skills
+/plugin install lay-foundations@claude-skills
 ```
 
 Then invoke it as **`/adversarial:adversarial`** (Claude Code namespaces plugin
@@ -29,6 +30,7 @@ itself.
 | [`newthread`](plugins/newthread/skills/newthread/SKILL.md) | `/newthread:newthread` retires a long session cleanly. It checks the thread's real state against git, writes a one-page handoff file (done, in flight, decisions not to reopen, next steps) outside the repository, and hands back a paste-ready prompt so a fresh session carries on without the history. |
 | [`second-opinion`](plugins/second-opinion/skills/second-opinion/SKILL.md) | `/second-opinion:second-opinion` runs the same full security and code-health review of a branch, PR or path twice, independently, on two different strong models, each in its own isolated subagent reading a clean checkout. It verifies the serious findings against the code and merges the two into one report that marks what both found. Report-only. |
 | [`deep-audit`](plugins/deep-audit/skills/deep-audit/SKILL.md) | `/deep-audit:deep-audit` audits a whole codebase that has grown through many AI sessions. Two small scripts index every function (exact copies, near copies, re-invented helpers) and count "same job, many ways" patterns; workers then review area by area, the top findings are verified, and you get an assessment and a sequenced remediation plan. It asks before spending. Report-only. |
+| [`lay-foundations`](plugins/lay-foundations/skills/lay-foundations/README.md) | `/lay-foundations:lay-foundations check` reads a git project and answers one question: could a stranger with a fresh machine and only the README get it running in one sitting? A plain bash scan looks for machine paths, host names, secret-shaped strings, undocumented settings and CI tied to a private runner; the skill then reads the code to sort real findings from false alarms, walks the README step by step without running anything, and marks twenty platform layers (tenancy, permissions, audit log, backups, metering and more) as built, seam, missing or not needed. Read-only. Setup mode for new projects is not built yet. |
 
 More coming — each future skill lands as its own plugin in `plugins/`.
 
