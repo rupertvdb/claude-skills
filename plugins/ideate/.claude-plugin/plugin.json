@@ -1,7 +1,7 @@
 {
   "name": "ideate",
   "description": "/ideate \u2014 for a tricky, open-ended problem with several plausible approaches: independent agents each propose an approach through a different lens, a judge scores them against a rubric you agree first, the best are refined and red-teamed, and you get a recommendation, a runner-up and the open risks. Starts with a fit check that can say the problem is not worth it. Recommendation only, never edits code.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "Rupert (rupertvdb)",
     "url": "https://github.com/rupertvdb"

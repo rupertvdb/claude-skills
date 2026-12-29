@@ -1,0 +1,16 @@
+{
+  "name": "second-opinion",
+  "description": "/second-opinion \u2014 the same full security and code-health review of a branch, PR or path, run independently on two different strong models in isolated subagents, verified against the code and merged into one report that marks what both found. Report-only.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "code-review",
+    "security",
+    "multi-model",
+    "subagent",
+    "quality"
+  ]
+}

@@ -1,0 +1,319 @@
+{
+  "_comment": "Example pattern list for a React + Python project. Copy this file, then add rows for YOUR shared components and helpers next to the raw versions they replace (for example your <Button> beside 'raw <button'), so each job shows how many sites use the shared version and how many bypass it. 'files' are file-name globs. 'under' is an optional list of path prefixes (default: anywhere). 'areas' maps a path prefix to an area name, first match wins; with no match the top-level folder is the area.",
+  "areas": [
+    [
+      "frontend/src/",
+      "frontend"
+    ],
+    [
+      "src/",
+      "src"
+    ]
+  ],
+  "patterns": [
+    {
+      "group": "Front end: data",
+      "label": "raw fetch(",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "(?<![\\w.])(window\\.)?fetch\\("
+    },
+    {
+      "group": "Front end: data",
+      "label": "useQuery / useInfiniteQuery",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\buse(Infinite)?Query\\s*[<(]"
+    },
+    {
+      "group": "Front end: data",
+      "label": "useMutation",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\buseMutation\\s*[<(]"
+    },
+    {
+      "group": "Front end: data",
+      "label": "useEffect(",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\buseEffect\\("
+    },
+    {
+      "group": "Front end: data",
+      "label": "setInterval( (hand polling)",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\bsetInterval\\("
+    },
+    {
+      "group": "Front end: data",
+      "label": "localStorage / sessionStorage used directly",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\b(local|session)Storage\\.(get|set|remove)Item"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "raw <button",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "<button[\\s>]"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "raw <select",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "<select[\\s>]"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "raw <input",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "<input[\\s>/]"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "raw <table",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "<table[\\s>]"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "raw <dialog or role=\"dialog\"",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "<dialog[\\s>]|role=[\\\"']dialog[\\\"']"
+    },
+    {
+      "group": "Front end: controls",
+      "label": "window.confirm / alert / bare confirm( alert(",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "(?<![\\w.])(window\\.)?(confirm|alert)\\("
+    },
+    {
+      "group": "Front end: formatting",
+      "label": "toLocaleString / toLocaleDateString by hand",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\.toLocale(Date|Time)?String\\("
+    },
+    {
+      "group": "Front end: formatting",
+      "label": "new Intl.NumberFormat / DateTimeFormat",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "new Intl\\.(NumberFormat|DateTimeFormat)\\("
+    },
+    {
+      "group": "Front end: formatting",
+      "label": "toFixed(",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\.toFixed\\("
+    },
+    {
+      "group": "Front end: states",
+      "label": "Loading... text typed by hand",
+      "files": [
+        "*.tsx",
+        "*.jsx"
+      ],
+      "regex": "Loading\\.\\.\\.|Loading\u2026"
+    },
+    {
+      "group": "Front end: states",
+      "label": "console.log / console.error",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.jsx"
+      ],
+      "regex": "\\bconsole\\.(log|error|warn)\\("
+    },
+    {
+      "group": "Python: settings",
+      "label": "os.environ / os.getenv read directly",
+      "files": [
+        "*.py"
+      ],
+      "regex": "os\\.(environ|getenv)\\b"
+    },
+    {
+      "group": "Python: settings",
+      "label": "settings.<x> (a settings object)",
+      "files": [
+        "*.py"
+      ],
+      "regex": "\\bsettings\\.\\w+"
+    },
+    {
+      "group": "Python: errors",
+      "label": "bare except:",
+      "files": [
+        "*.py"
+      ],
+      "regex": "^\\s*except\\s*:"
+    },
+    {
+      "group": "Python: errors",
+      "label": "except Exception (broad)",
+      "files": [
+        "*.py"
+      ],
+      "regex": "^\\s*except\\s+Exception\\b"
+    },
+    {
+      "group": "Python: errors",
+      "label": "raise HTTPException(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "raise HTTPException\\("
+    },
+    {
+      "group": "Python: logging",
+      "label": "print(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "^\\s*print\\("
+    },
+    {
+      "group": "Python: logging",
+      "label": "logging.getLogger(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "logging\\.getLogger\\("
+    },
+    {
+      "group": "Python: database",
+      "label": "raw SQL through text( or .execute(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "\\btext\\(\\s*[frb]?[\\\"']|\\.execute\\(\\s*[frb]?[\\\"']"
+    },
+    {
+      "group": "Python: database",
+      "label": "f-string SQL passed to execute( or text(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "\\.execute\\(\\s*(text\\(\\s*)?f[\\\"']|\\btext\\(\\s*f[\\\"']"
+    },
+    {
+      "group": "Python: time",
+      "label": "datetime.now() / utcnow() called directly",
+      "files": [
+        "*.py"
+      ],
+      "regex": "datetime\\.(now|utcnow)\\("
+    },
+    {
+      "group": "Python: http",
+      "label": "requests / httpx call",
+      "files": [
+        "*.py"
+      ],
+      "regex": "\\b(requests|httpx)\\.(get|post|put|patch|delete|request)\\("
+    },
+    {
+      "group": "Python: process",
+      "label": "subprocess / os.system",
+      "files": [
+        "*.py"
+      ],
+      "regex": "\\bsubprocess\\.(run|Popen|call|check_call|check_output)\\(|os\\.system\\("
+    },
+    {
+      "group": "Scripts",
+      "label": "argparse.ArgumentParser(",
+      "files": [
+        "*.py"
+      ],
+      "regex": "argparse\\.ArgumentParser\\("
+    },
+    {
+      "group": "Scripts",
+      "label": "sys.argv parsed by hand",
+      "files": [
+        "*.py"
+      ],
+      "regex": "sys\\.argv\\["
+    },
+    {
+      "group": "Scripts",
+      "label": "--dry-run / dry_run flag",
+      "files": [
+        "*.py",
+        "*.sh"
+      ],
+      "regex": "--dry-run|dry_run|DRY_RUN"
+    },
+    {
+      "group": "Scripts",
+      "label": "set -e... (strict-mode line)",
+      "files": [
+        "*.sh"
+      ],
+      "regex": "^\\s*set -[eEuox]+"
+    }
+  ]
+}

@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Rupert's Claude Code skills \u2014 each one an independently installable plugin.",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "plugins": [
     {
@@ -30,7 +30,7 @@
       "name": "ideate",
       "source": "./plugins/ideate",
       "description": "/ideate \u2014 for a tricky, open-ended problem with several plausible approaches: independent agents each propose an approach through a different lens, a judge scores them against a rubric you agree first, the best are refined and red-teamed, and you get a recommendation, a runner-up and the open risks. Starts with a fit check that can say the problem is not worth it. Recommendation only, never edits code.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Rupert (rupertvdb)"
       },
@@ -40,6 +40,53 @@
         "multi-agent",
         "workflow",
         "decision"
+      ]
+    },
+    {
+      "name": "newthread",
+      "source": "./plugins/newthread",
+      "description": "/newthread \u2014 retire a long session cleanly: checks the thread's real state against git, writes a one-page handoff file (done, in flight, decisions not to reopen, next steps), and hands back a paste-ready prompt so a fresh session can carry on without the history.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "handoff",
+        "context",
+        "session",
+        "workflow"
+      ]
+    },
+    {
+      "name": "second-opinion",
+      "source": "./plugins/second-opinion",
+      "description": "/second-opinion \u2014 the same full security and code-health review of a branch, PR or path, run independently on two different strong models in isolated subagents, verified against the code and merged into one report that marks what both found. Report-only.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "code-review",
+        "security",
+        "multi-model",
+        "subagent",
+        "quality"
+      ]
+    },
+    {
+      "name": "deep-audit",
+      "source": "./plugins/deep-audit",
+      "description": "/deep-audit \u2014 a whole-codebase health and security audit for a codebase built through many AI sessions: indexes every function to find recreated and near-duplicate code, counts 'same job, many ways' patterns, reviews area by area, verifies the top findings, and writes an assessment plus a sequenced remediation plan. Report-only.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "audit",
+        "code-health",
+        "security",
+        "duplication",
+        "refactoring"
       ]
     }
   ]

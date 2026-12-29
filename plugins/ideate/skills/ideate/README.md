@@ -96,7 +96,7 @@ The `haiku` argument switches the generators to Haiku. Use it only for problems 
 
 Copy the whole `ideate` folder into `.claude/skills/` in a project, or into `~/.claude/skills/` for all projects. Nothing in it needs editing first.
 
-The full record of each run is saved to a folder you name, or to `~/dl/ideate/` if you have a `~/dl/` folder, or otherwise to `~/ideate-runs/`. It is never saved inside a git repo.
+The full record of each run is saved to a folder you name, or otherwise to `~/ideate-runs/`. It is never saved inside a git repo.
 
 ## How failures are handled
 

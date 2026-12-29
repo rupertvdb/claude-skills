@@ -1,0 +1,15 @@
+{
+  "name": "newthread",
+  "description": "/newthread \u2014 retire a long session cleanly: checks the thread's real state against git, writes a one-page handoff file (done, in flight, decisions not to reopen, next steps), and hands back a paste-ready prompt so a fresh session can carry on without the history.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "handoff",
+    "context",
+    "session",
+    "workflow"
+  ]
+}
