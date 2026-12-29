@@ -10,6 +10,9 @@ take exactly the one you want and nothing else.
 /plugin marketplace add rupertvdb/claude-skills
 /plugin install adversarial@claude-skills
 /plugin install ideate@claude-skills
+/plugin install newthread@claude-skills
+/plugin install second-opinion@claude-skills
+/plugin install deep-audit@claude-skills
 ```
 
 Then invoke it as **`/adversarial:adversarial`** (Claude Code namespaces plugin
@@ -23,6 +26,9 @@ itself.
 |---|---|
 | [`adversarial`](plugins/adversarial/skills/adversarial/SKILL.md) | `/adversarial:adversarial` dispatches a fresh, hostile, **read-only** reviewer against the code or plan your session just produced. The reviewer runs in an isolated subagent with a cold context (it never sees the thread's rationalisations) and is pinned to a strong model (Opus by default). It returns ranked findings (BLOCKER / MAJOR / MINOR, each with a concrete failure scenario) and a SHIP / FIX-FIRST / RETHINK verdict. It also checks for reinvented code and for breaks of your project's decided standards. `/adversarial:adversarial-setup-project` surveys how your project does recurring things (filters, tables, pop-ups, routes, errors), asks you which variant is the standard, and writes the standards map the reviewer reads. |
 | [`ideate`](plugins/ideate/skills/ideate/README.md) | `/ideate:ideate` is for a tricky, open-ended problem where several approaches are plausible and a wrong choice is costly. Independent agents each propose an approach through a different lens, a judge scores them against a rubric you agree first, the best are refined and red-teamed, and you get a recommendation, a runner-up and the open risks. It starts with a fit check that can say the problem is not worth a run. Recommendation only. Needs Claude Code's Workflow tool. |
+| [`newthread`](plugins/newthread/skills/newthread/SKILL.md) | `/newthread:newthread` retires a long session cleanly. It checks the thread's real state against git, writes a one-page handoff file (done, in flight, decisions not to reopen, next steps) outside the repository, and hands back a paste-ready prompt so a fresh session carries on without the history. |
+| [`second-opinion`](plugins/second-opinion/skills/second-opinion/SKILL.md) | `/second-opinion:second-opinion` runs the same full security and code-health review of a branch, PR or path twice, independently, on two different strong models, each in its own isolated subagent reading a clean checkout. It verifies the serious findings against the code and merges the two into one report that marks what both found. Report-only. |
+| [`deep-audit`](plugins/deep-audit/skills/deep-audit/SKILL.md) | `/deep-audit:deep-audit` audits a whole codebase that has grown through many AI sessions. Two small scripts index every function (exact copies, near copies, re-invented helpers) and count "same job, many ways" patterns; workers then review area by area, the top findings are verified, and you get an assessment and a sequenced remediation plan. It asks before spending. Report-only. |
 
 More coming — each future skill lands as its own plugin in `plugins/`.
 
@@ -64,16 +70,23 @@ what you're installing:
 - **A skill is a plain markdown file of instructions** — read the whole thing
   before installing: [SKILL.md](plugins/adversarial/skills/adversarial/SKILL.md).
   There are **no hooks and no MCP servers** in this repo, and nothing runs on
-  install. Two files are code, and both are short enough to read:
+  install. The code files are few and readable:
   [`ideate-workflow.js`](plugins/ideate/skills/ideate/ideate-workflow.js), which
-  Claude Code's Workflow tool runs to start the `/ideate` agents (it runs only
-  when you use that skill), and
+  Claude Code's Workflow tool runs to start the `/ideate` agents;
+  [`function_index.py` and `pattern_census.py`](plugins/deep-audit/skills/deep-audit/scripts/),
+  two read-only Python scripts (standard library only) that `/deep-audit` runs
+  over a checkout to index functions and count patterns; and
   [`scripts/check-private-terms.sh`](scripts/check-private-terms.sh), a
-  maintainer check that no plugin installs or runs.
+  maintainer check that no plugin installs or runs. The first three run only
+  when you use their skill.
 - A skill only *instructs* Claude; every action Claude then takes still goes
   through Claude Code's normal permission prompts on your machine.
-- `/adversarial` and `/ideate` are **report-only by design**: their agents are
-  told not to edit files, and each skill ends at a report or a recommendation.
+- `/adversarial`, `/ideate`, `/second-opinion` and `/deep-audit` are
+  **report-only by design**: their agents are told not to edit files, and each
+  skill ends at a report or a recommendation, written outside your repository.
+  `/second-opinion` and `/deep-audit` read a temporary clean checkout (a git
+  worktree) and remove it afterwards. `/newthread` writes one handoff file,
+  and may update one note if your assistant keeps a memory folder.
   `/adversarial-setup-project` writes one thing, the standards map under
   `docs/architecture/standards/`, on its own branch, and stops before pushing.
 - The `/adversarial` security rows can use optional plugins from the

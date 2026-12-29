@@ -243,8 +243,7 @@ weaknesses, and are labelled "not reviewed".
 Save the full record (the problem, context pack, rubric, every idea, the
 scores, each refined proposal with its review, and the decision) to
 `<folder>/YYYY-MM-DD-<slug>.md` and link it. Pick `<folder>` by the first of
-these that applies: a folder the user named; `~/dl/ideate/` when `~/dl/`
-exists; otherwise `~/ideate-runs/`. Create it if it is missing. Never save
+these that applies: a folder the user named; otherwise `~/ideate-runs/`. Create it if it is missing. Never save
 inside a git repo. The chat reply is the summary; the file is what a later
 thread reads.
 
