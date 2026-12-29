@@ -5,19 +5,42 @@
     "url": "https://github.com/rupertvdb"
   },
   "metadata": {
-    "description": "Rupert's Claude Code skills — each one an independently installable plugin.",
-    "version": "1.0.0"
+    "description": "Rupert's Claude Code skills \u2014 each one an independently installable plugin.",
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "adversarial",
       "source": "./plugins/adversarial",
-      "description": "/adversarial — dispatch a fresh, hostile, read-only reviewer (cold context, pinned to a strong model) against the code or plan this thread just produced. Report-only: it finds the fatal flaw, you decide what to fix.",
+      "description": "/adversarial \u2014 dispatch a fresh, hostile, read-only reviewer (cold context, pinned to a strong model) against the code or plan this thread just produced. Also checks for reinvented code and for breaks of your project's decided standards, kept in a standards map that /adversarial-setup-project writes with you. Report-only: it finds the fatal flaw, you decide what to fix.",
+      "version": "2.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "code-review",
+        "red-team",
+        "adversarial",
+        "subagent",
+        "quality",
+        "standards"
+      ]
+    },
+    {
+      "name": "ideate",
+      "source": "./plugins/ideate",
+      "description": "/ideate \u2014 for a tricky, open-ended problem with several plausible approaches: independent agents each propose an approach through a different lens, a judge scores them against a rubric you agree first, the best are refined and red-teamed, and you get a recommendation, a runner-up and the open risks. Starts with a fit check that can say the problem is not worth it. Recommendation only, never edits code.",
       "version": "1.0.0",
       "author": {
         "name": "Rupert (rupertvdb)"
       },
-      "keywords": ["code-review", "red-team", "adversarial", "subagent", "quality"]
+      "keywords": [
+        "ideation",
+        "brainstorm",
+        "multi-agent",
+        "workflow",
+        "decision"
+      ]
     }
   ]
 }
