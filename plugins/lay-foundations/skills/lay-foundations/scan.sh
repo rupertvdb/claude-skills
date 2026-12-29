@@ -76,7 +76,7 @@ RE_SECRET_FILE='(^|/)(\.env(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore)|id_(
 RE_SECRET_PROVIDER='-----BEGIN [A-Z ]*PRIVATE KEY-----|(^|[^A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}($|[^A-Za-z0-9])|(^|[^A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|(^|[^A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{10}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20}|(^|[^A-Za-z0-9])[sr]k_live_[A-Za-z0-9]{16}|(^|[^A-Za-z0-9])AIza[0-9A-Za-z_-]{35}|(^|[^A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.'
 RE_SECRET_ASSIGN='(password|passwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key)[A-Za-z0-9_]*["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{12,}["'"'"']'
 RE_SECRET_ENVLINE='^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)[A-Z0-9_]*=[^[:space:]"'"'"'$<{]{12,}[[:space:]]*$'
-RE_SECRET_URL='[A-Za-z][A-Za-z0-9+.-]*://[^/[:space:]:@]+:[^/[:space:]:@]{3,}@'
+RE_SECRET_URL='[A-Za-z][A-Za-z0-9+.-]*://[^/[:space:]:@]*:[^/[:space:]:@]{3,}@'
 RE_SECRET_PLACEHOLDER='change[-_]?me|your[-_]|<[^>]+>|\$\{|\{\{|x{6,}|\*{4,}'
 
 # env-undocumented: a cheap first pass; the awk in check_env_undocumented extracts names
@@ -159,7 +159,10 @@ cd "$target" 2>/dev/null || die "cannot enter: $target"
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repo: $target"
 cd "$ROOT" 2>/dev/null || die "cannot enter the repo root"
 
-T=$(mktemp -d "${TMPDIR:-/tmp}/lay-foundations-scan.XXXXXX") || die "cannot create a temp folder"
+# The temp folder must not land inside the project, so a TMPDIR that is not
+# an absolute path is ignored.
+case "${TMPDIR:-}" in /*) tmp_base=$TMPDIR ;; *) tmp_base=/tmp ;; esac
+T=$(mktemp -d "$tmp_base/lay-foundations-scan.XXXXXX") || die "cannot create a temp folder"
 trap 'rm -rf "$T"' EXIT
 
 # Every git call: no pager, no colour, plain file names, and none of the
@@ -171,6 +174,15 @@ g() {
 }
 
 g ls-files > "$T/files" 2>/dev/null || die "git ls-files failed"
+
+# File names in the scanned repo are not trusted. A name may start with "-"
+# (a tool would read it as an option) or hold "=" (awk would read it as a
+# variable assignment). So a repo file is never handed to a tool as a bare
+# argument: it is fed on stdin as "./name", or for awk file operands passed
+# as "./name". git grep is only ever given fixed path patterns after "--".
+# A name holding a newline, a double quote or a backslash is printed by git in
+# quoted form; such a file is still searched by git grep, but the checks that
+# open files by name (requirements, example env, workflows, SQL) skip it.
 
 # Path filters for git grep. "." first, because an exclude needs a positive.
 X_LOCK=(':(exclude)*.lock' ':(exclude)*.lockb' ':(exclude)*package-lock.json' ':(exclude)*npm-shrinkwrap.json' ':(exclude)*pnpm-lock.yaml' ':(exclude)*go.sum')
@@ -223,6 +235,16 @@ mask() {
     }
     return out s
   }
+  # 1 = the whole value is a placeholder, so it cannot be a literal secret:
+  # ${NAME}, <some words>, {{ name }}, and $NAME when it is not in quotes
+  # (inside quotes "$abc" may be a real password, so it is hidden).
+  function placeholder(v, quoted) {
+    if (v ~ /^[$][{][A-Za-z_][A-Za-z0-9_]*[}]$/) return 1
+    if (v ~ /^<[^<>]+>$/) return 1
+    if (v ~ /^[{][{][^{}]*[}][}]$/) return 1
+    if (!quoted && v ~ /^[$][A-Za-z_][A-Za-z0-9_]*$/) return 1
+    return 0
+  }
   function maskkv(s,   out, low, rest, v, q, hide) {
     out = ""
     low = tolower(s)
@@ -239,7 +261,11 @@ mask() {
         if (strict == 1 || q != "") hide = 1
         else if (length(v) >= 8 && v ~ /[0-9]/) hide = 1
       }
-      if (v ~ /^[$<{]/ || v ~ /\(/) hide = 0
+      # Left readable: a complete placeholder, and (outside strict mode) an
+      # unquoted function call. A quoted literal is always hidden, whatever
+      # characters it starts with or holds.
+      if (placeholder(v, q != "")) hide = 0
+      if (q == "" && strict != 1 && v ~ /^[A-Za-z_][A-Za-z0-9_.]*[(]$/) hide = 0
       if (hide) out = out substr(v, 1, 2) "****"; else out = out v
       s = substr(s, length(v) + 1); low = substr(low, length(v) + 1)
     }
@@ -247,8 +273,8 @@ mask() {
   }
   {
     t = $3
-    # the password inside scheme://user:password@host
-    while (match(t, /:\/\/[^\/ \t:@]+:[^\/ \t:@]+@/)) {
+    # the password inside scheme://user:password@host (the user may be empty)
+    while (match(t, /:\/\/[^\/ \t:@]*:[^\/ \t:@]+@/)) {
       u = substr(t, RSTART, RLENGTH); sub(/:[^:@]+@$/, ":****@", u); sub(/^:\/\//, ":\001\001", u)
       t = substr(t, 1, RSTART - 1) u substr(t, RSTART + RLENGTH)
     }
@@ -349,8 +375,8 @@ check_files_present() {
     if [ -s "$T/reqs" ]; then
       pinned=1
       while IFS= read -r req; do
-        [ -f "$req" ] || continue
-        unpinned=$(grep -v -E '^[[:space:]]*(#|-|$)' "$req" | grep -v -c '==' || true)
+        [ -f "./$req" ] || continue
+        unpinned=$(grep -v -E '^[[:space:]]*(#|-|$)' < "./$req" | grep -v -c '==' || true)
         [ "${unpinned:-0}" -eq 0 ] || pinned=0
       done < "$T/reqs"
     fi
@@ -460,7 +486,9 @@ secret_builtin() {
 }
 
 secret_detect_secrets() {
-  detect-secrets scan > "$T/ds.json" 2>> "$T/stderr" || return 1
+  # --no-verify: without it detect-secrets checks some findings against the
+  # provider's API, which would send a found secret off this machine.
+  detect-secrets scan --no-verify > "$T/ds.json" 2>> "$T/stderr" || return 1
   grep -q '"results"' "$T/ds.json" || return 1
   awk '
     /"results"[ \t]*:/ { inres = 1 }
@@ -474,7 +502,8 @@ secret_detect_secrets() {
 
 secret_gitleaks() {
   # gitleaks reads the working folder; its findings are then cut down to
-  # tracked files. --redact keeps secret values out of its report.
+  # tracked files. --redact keeps secret values out of its report. gitleaks
+  # only matches patterns: it has no step that checks a secret online.
   gitleaks detect --no-git --source . --redact --no-banner --exit-code 0 \
     --report-format json --report-path "$T/gl.json" > /dev/null 2>> "$T/stderr" || return 1
   [ -f "$T/gl.json" ] || return 1
@@ -522,8 +551,8 @@ check_env_undocumented() {
   grep -E -- "$RE_ENV_EXAMPLE" "$T/files" > "$T/env.examples" || true
   if [ -s "$T/env.examples" ]; then
     while IFS= read -r f; do
-      [ -f "$f" ] || continue
-      sed -n -E 's/^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" >> "$T/env.doc"
+      [ -f "./$f" ] || continue
+      sed -n -E 's/^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' < "./$f" >> "$T/env.doc"
     done < "$T/env.examples"
   else
     have_example=0
@@ -632,8 +661,11 @@ check_ci_runner() {
   fi
   : > "$T/ci.ok"
   while IFS= read -r wf; do
-    [ -f "$wf" ] || continue
-    awk -v f="$wf" -v okfile="$T/ci.ok" '
+    [ -f "./$wf" ] || continue
+    # The file comes in on stdin and its name through the environment, so the
+    # name is never an awk argument.
+    LF_WF="$wf" LF_OK="$T/ci.ok" awk '
+    BEGIN { f = ENVIRON["LF_WF"]; okfile = ENVIRON["LF_OK"] }
     function ind(s) { match(s, /^ */); return RLENGTH }
     function classify(v, line,   low) {
       low = tolower(v)
@@ -675,7 +707,7 @@ check_ci_runner() {
       }
       if ($0 ~ /uses:[ \t]*["\047]?actions\/checkout/ || $0 ~ /git clone /) checkout = 1
     }
-    END { endjob() }' "$wf" >> "$FIND"
+    END { endjob() }' < "./$wf" >> "$FIND"
   done < "$T/workflows"
   [ -s "$T/ci.ok" ] && anyok=1
   if [ "$anyok" -eq 0 ]; then
@@ -758,7 +790,7 @@ sql_analyse() {
   grep -E '\.sql$' "$T/files" | sort > "$T/sqlfiles"
   : > "$T/sql.args"
   while IFS= read -r f; do
-    [ -f "$f" ] && printf '%s\n' "$f" >> "$T/sql.args"
+    [ -f "./$f" ] && printf '%s\n' "./$f" >> "$T/sql.args"
   done < "$T/sqlfiles"
   local IFS='
 '
@@ -862,7 +894,7 @@ sql_analyse() {
     gsub(/\/\*[^*]*\*\//, "", line)
     nd = gsub(/\$[A-Za-z_]*\$/, "&", line)
     if (indollar || nd > 0) {
-      if (trim(stmt) == "") { sf = FILENAME; sl = FNR }
+      if (trim(stmt) == "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
       stmt = stmt " " line
       if (nd % 2 == 1) indollar = !indollar
       if (!indollar && line ~ /;[ \t]*$/) { process(stmt, sf, sl); stmt = "" }
@@ -870,12 +902,12 @@ sql_analyse() {
     }
     while ((p = index(line, ";")) > 0) {
       piece = substr(line, 1, p - 1); line = substr(line, p + 1)
-      if (trim(stmt) == "" && trim(piece) != "") { sf = FILENAME; sl = FNR }
+      if (trim(stmt) == "" && trim(piece) != "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
       stmt = stmt " " piece
       process(stmt, sf, sl); stmt = ""
     }
     if (trim(line) != "") {
-      if (trim(stmt) == "") { sf = FILENAME; sl = FNR }
+      if (trim(stmt) == "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
       stmt = stmt " " line
     }
   }

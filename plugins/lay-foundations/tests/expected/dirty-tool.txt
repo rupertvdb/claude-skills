@@ -9,21 +9,32 @@ FINDING	hard-path	notes/config.py	11	CONVERT_TOOL = "/opt/7tools/bin/convert"
 FINDING	hard-path	notes/config.py	12	INBOX = "/srv/2share/inbox"
 FINDING	hard-path	notes/config.py	13	WINDOWS_DIR = r"C:\Users\sam\notes"
 FINDING	hard-path	notes/config.py	14	ARCHIVE_DIR = "D:/notes/archive"
+FINDING	hard-path	notes/config.py	30	OLD_DIR = "/Users/sam/old"; db_password = "no****"
+FINDING	hard-path	notes/config.py	33	KEY_HELP = "/Users/sam/keys"; api_key = "<paste-key-here>"
+FINDING	hard-path	notes/config.py	34	VAULT_DIR = "/Users/sam/vault"; token = "{{ vault_token }}"
+FINDING	hard-path	notes/config.py	35	password = load_password2("/Users/sam/pw-file")
 FINDING	hard-path	notes/generated_shapes.py	12	(text written at test time, not compared)
 FINDING	hard-path	notes/generated_shapes.py	13	(text written at test time, not compared)
 FINDING	hard-path	notes/generated_shapes.py	14	(text written at test time, not compared)
-CHECK	hard-path	ran	10
+CHECK	hard-path	ran	14
 FINDING	hard-host	compose.yml	7	host: files.acme-internal.io
 FINDING	hard-host	notes/config.py	17	API_URL = "https://notes.acme-internal.io/v1"
 FINDING	hard-host	notes/config.py	18	SYNC_ADDRESS = "10.20.30.40"
 FINDING	hard-host	notes/config.py	19	db_host = "db.acme-internal.io"
-CHECK	hard-host	ran	4
+FINDING	hard-host	notes/config.py	31	LOGIN_URL = "https://notes.acme-internal.io/login?token=${SYNC_TOKEN_2}"
+FINDING	hard-host	notes/config.py	32	LOGIN_URL_SHORT = "https://notes.acme-internal.io/login?token=$SYNC_TOKEN_2"
+CHECK	hard-host	ran	6
 FINDING	secret-file	.env	-	tracked file that usually holds secrets (contents not shown)
 FINDING	secret-file	keys/deploy.pem	-	tracked file that usually holds secrets (contents not shown)
 CHECK	secret-file	ran	2
 FINDING	secret-shape	.env	3	secret-like setting with a literal value: NOTES_TOKEN=no****
+FINDING	secret-shape	.env	4	secret-like setting with a literal value: SYNC_PASSWORD=no****
 FINDING	secret-shape	notes/config.py	22	secret-like name with a literal value: API_TOKEN = "no****"
 FINDING	secret-shape	notes/config.py	23	password inside a URL: DATABASE_URL = "postgres://notes:****@db/notes"
+FINDING	secret-shape	notes/config.py	27	secret-like name with a literal value: ADMIN_PASSWORD = "no****"
+FINDING	secret-shape	notes/config.py	28	secret-like name with a literal value: SYNC_PASSWORD = "$n****"
+FINDING	secret-shape	notes/config.py	29	password inside a URL: CACHE_URL = "redis://:****@cache/0"
+FINDING	secret-shape	notes/config.py	30	secret-like name with a literal value: OLD_DIR = "/Users/sam/old"; db_password = "no****"
 FINDING	secret-shape	notes/generated_shapes.py	2	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	3	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	4	(text written at test time, not compared)
@@ -33,7 +44,7 @@ FINDING	secret-shape	notes/generated_shapes.py	7	(text written at test time, not
 FINDING	secret-shape	notes/generated_shapes.py	8	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	9	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	10	(text written at test time, not compared)
-CHECK	secret-shape	ran	12
+CHECK	secret-shape	ran	17
 FINDING	env-undocumented	contrib/export.go	10	EXPORT_ROOT is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/export.go	11	EXPORT_MODE is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/report.rb	2	REPORT_TO is read here (1 place) but is not in the example env file
@@ -74,6 +85,7 @@ CHECK	scattered-permission	off	0
 CHECK	no-backup-doc	off	0
 CHECK	direct-vendor-call	off	0
 HINT	customer-data	-	-	no sign found
-HINT	logins	-	-	no sign found
+HINT	logins	notes/config.py	31	LOGIN_URL = "https://notes.acme-internal.io/login?token=${SYNC_TOKEN_2}"
+HINT	logins	notes/config.py	32	LOGIN_URL_SHORT = "https://notes.acme-internal.io/login?token=$SYNC_TOKEN_2"
 HINT	hosted	compose.yml	-	deployment file
 HINT	paid-ai	-	-	no sign found

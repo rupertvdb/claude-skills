@@ -21,3 +21,15 @@ db_host = "db.acme-internal.io"
 # secret-shape (invented values, not real key formats)
 API_TOKEN = "notreal-invented-token-000111"
 DATABASE_URL = "postgres://notes:notrealpw123@db/notes"
+
+# Masking. Every literal below is invented. The first group must be hidden in
+# the scan output; the placeholders and the function call must stay readable.
+ADMIN_PASSWORD = "notreal(invented)pw77"
+SYNC_PASSWORD = "$notreal_invented_88"
+CACHE_URL = "redis://:notrealcachepw9@cache/0"
+OLD_DIR = "/Users/sam/old"; db_password = "notreal(old)pw55"
+LOGIN_URL = "https://notes.acme-internal.io/login?token=${SYNC_TOKEN_2}"
+LOGIN_URL_SHORT = "https://notes.acme-internal.io/login?token=$SYNC_TOKEN_2"
+KEY_HELP = "/Users/sam/keys"; api_key = "<paste-key-here>"
+VAULT_DIR = "/Users/sam/vault"; token = "{{ vault_token }}"
+password = load_password2("/Users/sam/pw-file")

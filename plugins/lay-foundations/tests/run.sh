@@ -201,16 +201,26 @@ run_case dirty-tool dirty none
 
 # Masking: no full secret-shaped value and no private word may be printed.
 leak=0
-for s in "notreal-invented-token-000111" "notrealpw123" "notreal0invented0value0001" "$FAKE_AWS" "$L36" "zorbleflux"; do
+# shellcheck disable=SC2016
+for s in "notreal-invented-token-000111" "notrealpw123" "notreal0invented0value0001" "$FAKE_AWS" "$L36" "zorbleflux" \
+  'notreal(invented)pw77' '$notreal_invented_88' 'notrealcachepw9' 'notreal(old)pw55' 'notrealpw_ends_paren_7('; do
   if grep -q -F -- "$s" "$WORK/dirty-tool.out" 2>/dev/null; then
     leak=1
     printf '      printed in full: a value starting %s\n' "$(printf '%s' "$s" | cut -c 1-4)"
   fi
 done
+# Placeholders and function calls hold no secret and must stay readable.
+# shellcheck disable=SC2016
+for s in 'token=${SYNC_TOKEN_2}' 'token=$SYNC_TOKEN_2' 'api_key = "<paste-key-here>"' 'token = "{{ vault_token }}"' 'password = load_password2('; do
+  if ! grep -q -F -- "$s" "$WORK/dirty-tool.out" 2>/dev/null; then
+    leak=1
+    printf '      hidden, but it should be readable: %s\n' "$s"
+  fi
+done
 if [ "$leak" -eq 0 ] && grep -q -F -- 'no****' "$WORK/dirty-tool.out" 2>/dev/null; then
-  ok "masking: secret-shaped values and private words are never printed in full"
+  ok "masking: secret-shaped values and private words are hidden, placeholders stay readable"
 else
-  bad "masking: a secret-shaped value or private word was printed in full"
+  bad "masking: a value was printed in full, or a placeholder was hidden"
 fi
 
 # --- 3. data-app: correct tables next to planted pack defects ----------------
@@ -293,6 +303,50 @@ if grep -q "^CHECK	files-present	ran	0	0	no dependency manifest found" "$WORK/ba
   ok "no dependencies declared: no lock file is asked for"
 else
   bad "no dependencies declared: files-present should stay silent"
+fi
+
+# --- file names that look like options or assignments --------------------------
+# A scanned repo is not trusted. Names starting with "-" or holding "=" must
+# be read as files, give the same findings as ordinary names, and write nothing.
+# build_names <repo> <dash> <eq>: the same small project, with "-" and "="
+# in the names (dash="-", eq="=") or without (both empty).
+build_names() {
+  local d=$WORK/$1 dash=$2 eq=$3
+  mkdir -p "$d/${dash}e" "$d/${dash}r" "$d/.github/workflows"
+  printf 'DATABASE_URL=postgres://app:change-me@localhost/app\n' > "$d/${dash}e/.env.example"
+  printf 'click>=8.1\n' > "$d/${dash}r/requirements.txt"
+  printf 'import os\nA = os.environ["DATABASE_URL"]\nB = os.environ["UNDOCUMENTED_ONE"]\n' > "$d/app.py"
+  printf 'DATA = "/Users/sam/data"\n' > "$d/${dash}n"
+  printf 'CREATE TABLE first_things (id uuid PRIMARY KEY);\n' > "$d/${dash}f.sql"
+  printf 'CREATE TABLE second_things (id uuid PRIMARY KEY);\n' > "$d/x${eq}1.sql"
+  printf 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: self-hosted\n    steps:\n      - uses: actions/checkout@v4\n' \
+    > "$d/.github/workflows/a${eq}b.yml"
+  printf '# names\n' > "$d/README.md"
+  repo "$1"
+}
+build_names names-odd - =
+build_names names-plain "" ""
+mkdir "$WORK/empty-cwd"
+snapshot names-odd > "$WORK/names.before"
+(cd "$WORK/empty-cwd" && bash "$SCAN" "$WORK/names-odd" --packs all --secret-scanner builtin > "$WORK/names-odd.out" 2> "$WORK/names-odd.err")
+rc=$?
+snapshot names-odd > "$WORK/names.after"
+bash "$SCAN" "$WORK/names-plain" --packs all --secret-scanner builtin > "$WORK/names-plain.out" 2> /dev/null
+# the odd names, rewritten to their plain twins, must give the same lines
+summary "$WORK/names-odd.out" | sed -e 's#-e/#e/#g' -e 's#-r/#r/#g' -e 's#	-n	#	n	#' -e 's#	-f\.sql	#	f.sql	#' -e 's#x=1\.sql#x1.sql#g' -e 's#a=b\.yml#ab.yml#g' > "$WORK/names-odd.sum"
+summary "$WORK/names-plain.out" > "$WORK/names-plain.sum"
+if [ "$rc" -eq 0 ] && [ "$(count '^FINDING' "$WORK/names-plain.out")" -ge 6 ] \
+  && grep -q "second_things" "$WORK/names-plain.out" \
+  && diff "$WORK/names-plain.sum" "$WORK/names-odd.sum" > "$WORK/names.diff"; then
+  ok "odd file names: names starting with - or holding = give the same findings as plain names"
+else
+  bad "odd file names: exit status $rc, or findings differ from the plainly named twin ('<' plain, '>' odd)"
+  [ -f "$WORK/names.diff" ] && sed 's/^/      /' "$WORK/names.diff"
+fi
+if diff "$WORK/names.before" "$WORK/names.after" > /dev/null && [ -z "$(ls -A "$WORK/empty-cwd")" ]; then
+  ok "odd file names: nothing was written in the project or in the folder the scan was run from"
+else
+  bad "odd file names: the scan wrote a file outside its temp folder"
 fi
 
 # --- 8. when the scan cannot run, it says so with exit status 2 ---------------

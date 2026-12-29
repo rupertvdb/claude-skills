@@ -26,6 +26,8 @@ host = "localhost"
 server_file = "main.py"
 db_host = "db"
 COMPOSE_URL = "http://db:5432"
+PORT_URL = "https://localhost:8443/path"
+MAIL_LINK = "https://example.com:8443/people/a@b"
 
 # Secret-like names with no secret in them.
 password = "change-me-please-now"

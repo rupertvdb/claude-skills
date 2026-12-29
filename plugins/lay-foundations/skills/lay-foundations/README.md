@@ -107,6 +107,11 @@ It never prints them in full.
   `detect-secrets` if one is installed, together with a short built-in list.
   If neither is installed it uses the built-in list alone, and the report
   says the secret scan was shallow.
+- **It sends nothing anywhere.** Neither scanner is allowed to check a found
+  secret against the provider online: `detect-secrets` is run with
+  `--no-verify`, and `gitleaks` only matches patterns (it is run on the
+  working folder with its report redacted). No project content leaves your
+  machine.
 - **A clean report is not a certificate.** It means this check, with these
   limits, found nothing.
 
@@ -131,11 +136,17 @@ It never prints them in full.
   compose files. Plain `$NAME` reads in shell scripts are not picked up.
 - **File names with a colon in them** are split in the wrong place in the
   scan output.
+- **File names with a newline, a double quote or a backslash in them** are
+  still searched for text, but the checks that open a file by its name (the
+  requirements file, the example env file, CI workflows, SQL migrations) skip
+  them. Names with spaces, names that start with `-` and names that hold `=`
+  are handled.
 - **Submodules are not scanned.**
 - **The `gitleaks` and `detect-secrets` paths are not covered by this repo's
-  tests**, which pin the built-in list so that results do not depend on the
-  machine. If an installed scanner does not run cleanly, the scan falls back
-  to the built-in list and says so.
+  tests.** The tests pin the built-in list so that results do not depend on
+  the machine. The `gitleaks` path has not been run at all. If an installed
+  scanner does not run cleanly, the scan falls back to the built-in list and
+  says so.
 
 ## Running the scan by hand
 
