@@ -1,0 +1,11 @@
+name: nightly
+on:
+  schedule:
+    - cron: "0 3 * * *"
+jobs:
+  sweep:
+    runs-on:
+      - self-hosted
+      - linux
+    steps:
+      - run: python -m notes.cli list

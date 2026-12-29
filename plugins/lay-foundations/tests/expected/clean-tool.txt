@@ -1,0 +1,22 @@
+CHECK	files-present	ran	0
+CHECK	hard-path	ran	0
+CHECK	hard-host	ran	0
+CHECK	secret-file	ran	0
+CHECK	secret-shape	ran	0
+CHECK	env-undocumented	ran	0
+CHECK	outside-import	ran	0
+CHECK	ci-runner	ran	0
+CHECK	overlay	ran	0
+CHECK	private-terms	ran	0
+CHECK	table-no-org	off	0
+CHECK	no-row-security	off	0
+CHECK	unique-no-org	off	0
+CHECK	superuser-login	off	0
+CHECK	counting-id	off	0
+CHECK	scattered-permission	off	0
+CHECK	no-backup-doc	off	0
+CHECK	direct-vendor-call	off	0
+HINT	customer-data	-	-	no sign found
+HINT	logins	-	-	no sign found
+HINT	hosted	compose.yml	-	deployment file
+HINT	paid-ai	-	-	no sign found

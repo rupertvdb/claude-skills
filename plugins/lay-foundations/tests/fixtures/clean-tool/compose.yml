@@ -1,0 +1,8 @@
+# Optional local sync helper.
+services:
+  sync:
+    image: python:3.12-slim
+    command: python -m http.server ${SYNC_PORT}
+    environment:
+      NOTES_FILE: ${NOTES_FILE:-notes.txt}
+      host: sync

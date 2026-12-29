@@ -1,0 +1,5 @@
+.env
+.overlay/
+.private-terms
+__pycache__/
+notes.txt

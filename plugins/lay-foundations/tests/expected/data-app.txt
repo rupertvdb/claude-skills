@@ -1,0 +1,52 @@
+CHECK	files-present	ran	0
+CHECK	hard-path	ran	0
+FINDING	hard-host	app/routes/reports.py	4	SUMMARY_API = "https://api.openai.com/v1/chat/completions"
+CHECK	hard-host	ran	1
+CHECK	secret-file	ran	0
+CHECK	secret-shape	ran	0
+CHECK	env-undocumented	ran	0
+CHECK	outside-import	ran	0
+CHECK	ci-runner	ran	0
+CHECK	overlay	ran	0
+CHECK	private-terms	not-checked	0
+FINDING	table-no-org	migrations/002_orders.sql	4	table delivery_notes has no organisation column (org_id, organisation_id, tenant_id or workspace_id)
+CHECK	table-no-org	ran	1
+FINDING	no-row-security	migrations/002_orders.sql	11	row-level security is not switched on for table orders
+FINDING	no-row-security	migrations/002_orders.sql	20	row-level security is switched on but not forced for table invoices
+CHECK	no-row-security	ran	2
+FINDING	unique-no-org	migrations/002_orders.sql	11	unique key (reference) on table orders leaves the organisation out
+FINDING	unique-no-org	migrations/002_orders.sql	20	unique key (number) on table invoices leaves the organisation out
+FINDING	unique-no-org	migrations/002_orders.sql	28	unique key (number) on table invoices leaves the organisation out
+FINDING	unique-no-org	migrations/002_orders.sql	29	unique key (number, issued_on) on table invoices leaves the organisation out
+CHECK	unique-no-org	ran	4
+FINDING	superuser-login	compose.dev.yml	6	POSTGRES_USER: postgres
+FINDING	superuser-login	compose.dev.yml	10	DATABASE_URL: postgres://postgres:****@db:5432/orders
+FINDING	superuser-login	scripts/reset-db.sh	4	psql -U postgres -d orders -c "TRUNCATE orders"
+FINDING	superuser-login	scripts/reset-db.sh	5	psql --username=postgres -d orders -c "SELECT 1"
+FINDING	superuser-login	scripts/reset-db.sh	6	export PGUSER=postgres
+CHECK	superuser-login	ran	5
+FINDING	counting-id	migrations/002_orders.sql	11	table orders uses a counting sequence (column id) where a random id is expected
+FINDING	counting-id	migrations/002_orders.sql	32	table payments uses a counting sequence (column id) where a random id is expected
+CHECK	counting-id	ran	2
+FINDING	scattered-permission	app/web/checkout.js	6	4 role or permission tests in this file (first one on this line)
+FINDING	scattered-permission	app/routes/orders.py	11	3 role or permission tests in this file (first one on this line)
+FINDING	scattered-permission	app/permissions.py	10	2 role or permission tests in this file (first one on this line)
+FINDING	scattered-permission	app/routes/reports.py	8	1 role or permission tests in this file (first one on this line)
+CHECK	scattered-permission	ran	4
+FINDING	no-backup-doc	docs/operations.md	-	backups are mentioned in the docs, but no doc covers both backup and restore
+CHECK	no-backup-doc	ran	1
+FINDING	direct-vendor-call	app/routes/reports.py	2	2 paid or AI vendor imports or calls in this file (first one on this line)
+FINDING	direct-vendor-call	app/web/checkout.js	2	2 paid or AI vendor imports or calls in this file (first one on this line)
+FINDING	direct-vendor-call	app/billing.py	4	1 paid or AI vendor imports or calls in this file (first one on this line)
+FINDING	direct-vendor-call	app/routes/orders.py	2	1 paid or AI vendor imports or calls in this file (first one on this line)
+CHECK	direct-vendor-call	ran	4
+HINT	customer-data	migrations/001_orgs_and_customers.sql	5	CREATE TABLE schema_migrations (version text PRIMARY KEY);
+HINT	customer-data	migrations/001_orgs_and_customers.sql	7	CREATE TABLE organisations (
+HINT	customer-data	migrations/001_orgs_and_customers.sql	12	CREATE TABLE customers (
+HINT	logins	app/auth.py	5	def password_hash(password, salt):
+HINT	logins	app/auth.py	9	def login(user, password):
+HINT	logins	app/auth.py	10	return user.password_digest == password_hash(password, user.salt)
+HINT	hosted	compose.yml	-	deployment file
+HINT	paid-ai	app/billing.py	4	import stripe
+HINT	paid-ai	app/routes/orders.py	2	import stripe
+HINT	paid-ai	app/routes/reports.py	2	from openai import OpenAI

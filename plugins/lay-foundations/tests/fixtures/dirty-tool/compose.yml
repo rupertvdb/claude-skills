@@ -1,0 +1,7 @@
+# Optional local sync helper. PLANTED: an undocumented setting and a host name.
+services:
+  sync:
+    image: python:3.12-slim
+    command: python -m http.server ${SYNC_LISTEN_PORT}
+    environment:
+      host: files.acme-internal.io

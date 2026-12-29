@@ -1,0 +1,4 @@
+# Fully pinned, so this file is also the lock.
+psycopg==3.2.1
+stripe==10.5.0
+openai==1.40.0

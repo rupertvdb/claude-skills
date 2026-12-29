@@ -1,0 +1,10 @@
+# PLANTED: the app logs in as the database superuser.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_OWNER_PASSWORD}@db:5432/orders

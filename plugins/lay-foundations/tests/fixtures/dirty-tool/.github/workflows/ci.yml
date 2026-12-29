@@ -1,0 +1,13 @@
+name: ci
+on: [push]
+jobs:
+  test:
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m notes.cli list
+  package:
+    runs-on: big-box
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m build
