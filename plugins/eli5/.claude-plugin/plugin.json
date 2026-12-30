@@ -1,0 +1,14 @@
+{
+  "name": "eli5",
+  "description": "/eli5 \u2014 re-explains the previous reply in plain language: one sustained analogy, a cause-and-effect chain, where the analogy breaks, and the original question carried forward. For a smart adult new to the technical layer, not a literal child.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "explain",
+    "plain-language",
+    "learning"
+  ]
+}

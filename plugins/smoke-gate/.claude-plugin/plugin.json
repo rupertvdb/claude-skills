@@ -1,0 +1,16 @@
+{
+  "name": "smoke-gate",
+  "description": "/smoke-gate \u2014 decides whether the work in this thread actually needs a browser smoke test (front-end files, or a new or changed user-facing flow), shows its reasoning, and only on your go-ahead runs a short smoke on desktop and a phone-width screen. Never starts a browser unprompted. Report-only.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "smoke-test",
+    "browser",
+    "playwright",
+    "quality",
+    "workflow"
+  ]
+}

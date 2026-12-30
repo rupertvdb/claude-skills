@@ -1,0 +1,16 @@
+{
+  "name": "convert-for-fable",
+  "description": "/convert-for-fable \u2014 checks whether a plan or spec is ready for, and worth, the top-tier Claude model, picks the build route (switch this thread, fresh thread, background agent, or split by phase) and writes a self-contained handoff brief.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "model-choice",
+    "handoff",
+    "spec",
+    "planning",
+    "workflow"
+  ]
+}
