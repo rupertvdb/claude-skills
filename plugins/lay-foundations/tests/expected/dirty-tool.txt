@@ -32,7 +32,9 @@ FINDING	hard-host	scripts/sync.sh	6	curl -s "https://sync.acme-internal.io/v1/li
 FINDING	hard-host	scripts/sync.sh	7	export ERRORS_DSN=https://no****@errors.acme-internal.io/42
 FINDING	hard-host	scripts/sync.sh	8	PGPASSWORD=no**** pg_dump "postgres://notes@db.acme-internal.io/notes"
 FINDING	hard-host	scripts/sync.sh	10	curl -s -H "Authorization: Basic authentication" "https://sync.acme-internal.io/v1/help?key=<your-key>&page=3"
-CHECK	hard-host	ran	15
+FINDING	hard-host	scripts/sync.sh	11	pg_dump "postgres://[private word]:****@db.acme-internal.io/notes"
+FINDING	hard-host	scripts/sync.sh	12	curl -s "https://sync.acme-internal.io/v1/list?key=****"
+CHECK	hard-host	ran	17
 FINDING	secret-file	.env	-	tracked file that usually holds secrets (contents not shown)
 FINDING	secret-file	keys/deploy.pem	-	tracked file that usually holds secrets (contents not shown)
 CHECK	secret-file	ran	2
@@ -54,7 +56,8 @@ FINDING	secret-shape	notes/generated_shapes.py	8	(text written at test time, not
 FINDING	secret-shape	notes/generated_shapes.py	9	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	10	(text written at test time, not compared)
 FINDING	secret-shape	scripts/sync.sh	9	password inside a URL: pg_dump "postgres://notes:****@db.acme-internal.io/notes"
-CHECK	secret-shape	ran	18
+FINDING	secret-shape	scripts/sync.sh	11	password inside a URL: pg_dump "postgres://[private word]:****@db.acme-internal.io/notes"
+CHECK	secret-shape	ran	19
 FINDING	env-undocumented	contrib/export.go	10	EXPORT_ROOT is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/export.go	11	EXPORT_MODE is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/report.rb	2	REPORT_TO is read here (1 place) but is not in the example env file
@@ -86,7 +89,9 @@ CHECK	overlay	ran	3
 FINDING	private-terms	.private-terms	-	the private word list itself is tracked by git
 FINDING	private-terms	README.md	20	private word 1 (zo***, 10 characters) appears on this line
 FINDING	private-terms	notes/config.py	18	private word 1 (zo***, 10 characters) appears on this line
-CHECK	private-terms	ran	3
+FINDING	private-terms	scripts/sync.sh	11	private word 1 (zo***, 10 characters) appears on this line
+FINDING	private-terms	scripts/sync.sh	12	private word 1 (zo***, 10 characters) appears on this line
+CHECK	private-terms	ran	5
 CHECK	table-no-org	off	0
 CHECK	no-row-security	off	0
 CHECK	unique-no-org	off	0

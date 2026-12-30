@@ -48,7 +48,10 @@ Masking is tested on this project. Must be hidden wherever the line is
 printed: every `notreal...` value; the Bearer value, the webhook path, the
 `?key=` value, the long key used as a URL user name, the `PGPASSWORD=` value
 and the URL password in `scripts/sync.sh`; the private word inside the
-mirror host name (printed by `hard-host`). Must stay readable: `${NAME}`,
+mirror host name (printed by `hard-host`); and the password and the query
+value that sit next to the private word in the last two lines of
+`scripts/sync.sh` (the word must not stop the secret beside it from being
+hidden). Must stay readable: `${NAME}`,
 `$NAME`, `<paste-key-here>`, `{{ vault_token }}`, the unquoted function
 call, `Basic authentication`, and `?key=<your-key>`.
 
@@ -93,5 +96,7 @@ backslash or a newline; SQL the reader cannot follow (a table made inside a
 code block, a broken statement, a very long statement, a file over the size
 limit); a `.gitattributes` that marks text files as binary; a repo with
 nothing tracked; untracked files; a private word list kept in `.overlay/`
-with Windows line ends; and a repo whose own git settings name marker
-commands that must never run.
+with Windows line ends; a repo whose own git settings name marker commands
+that must never run, also when a tool the scan starts runs git itself; and
+a repo set up as a partial clone with a missing object, whose remote names a
+marker command that a fetch would run.

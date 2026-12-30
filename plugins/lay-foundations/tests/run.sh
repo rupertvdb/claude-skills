@@ -210,7 +210,8 @@ leak=0
 # shellcheck disable=SC2016
 for s in "notreal-invented-token-000111" "notrealpw123" "notreal0invented0value0001" "$FAKE_AWS" "$L36" "zorbleflux" \
   'notreal(invented)pw77' '$notreal_invented_88' 'notrealcachepw9' 'notreal(old)pw55' 'notrealpw_ends_paren_7(' \
-  'notrealbearervalue12345' 'notrealhookvalue9' 'notrealquerykey88' 'notrealdsnkeyvalue77' 'notrealpgpassword' 'notreal@pw:9/x' 'pw:9/x'; do
+  'notrealbearervalue12345' 'notrealhookvalue9' 'notrealquerykey88' 'notrealdsnkeyvalue77' 'notrealpgpassword' 'notreal@pw:9/x' 'pw:9/x' \
+  'notrealpwafterword1' 'notrealq77'; do
   if grep -q -F -- "$s" "$WORK/dirty-tool.out" 2>/dev/null; then
     leak=1
     printf '      printed in full: a value starting %s\n' "$(printf '%s' "$s" | cut -c 1-4)"
@@ -571,6 +572,38 @@ else
   bad "git config: expected exit status 2 for a repo with core.worktree set, got $rc"
 fi
 
+# --- a partial-clone setup must not make git fetch (and run a command) ----------
+mkdir "$WORK/lazy"
+printf '#!/bin/sh\n: > "%s/marks/uploadpack"\nexit 1\n' "$WORK" > "$WORK/m-uploadpack.sh"
+chmod +x "$WORK/m-uploadpack.sh"
+(
+  cd "$WORK/lazy" || exit 1
+  git -c init.defaultBranch=main init -q .
+  printf 'x = 1\n' > a.py
+  git add -A
+  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m one
+  tree=$(git rev-parse 'HEAD^{tree}')
+  rm -f ".git/objects/$(printf '%s' "$tree" | cut -c 1-2)/$(printf '%s' "$tree" | cut -c 3-)"
+  git config extensions.partialClone origin
+  git config remote.origin.promisor true
+  git config remote.origin.partialclonefilter blob:none
+  git config remote.origin.url "$WORK/no-such-remote"
+  git config remote.origin.uploadpack "$WORK/m-uploadpack.sh"
+  git status < /dev/null > /dev/null 2>&1
+)
+if [ -f "$WORK/marks/uploadpack" ]; then
+  rm -f "$WORK/marks"/*
+  bash "$SCAN" "$WORK/lazy" --secret-scanner builtin > "$WORK/lazy.out" 2> /dev/null
+  bash "$SCAN" "$WORK/lazy" --info > /dev/null 2>&1
+  if [ -z "$(ls -A "$WORK/marks")" ]; then
+    ok "partial clone: git fetches nothing, so the remote's command does not run"
+  else
+    bad "partial clone: the scan made git fetch, and the remote's uploadpack command ran"
+  fi
+else
+  bad "partial clone: test setup is wrong, plain git did not run the uploadpack marker command"
+fi
+
 # --- failure paths, with fake tools first on PATH -------------------------------
 REAL_GIT=$(command -v git)
 REAL_AWK=$(command -v awk)
@@ -618,6 +651,10 @@ FAKE
 cat > "$WORK/fake-ds/detect-secrets" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$*" >> "$DS_ARGS_FILE"
+# the real tool runs git itself, like this, to list the files
+git rev-parse --show-toplevel > /dev/null 2>&1
+git ls-files > /dev/null 2>&1
+git status > /dev/null 2>&1
 cat <<'JSON'
 {
   "version": "0.0.0",
@@ -694,6 +731,35 @@ if [ ! -s "$DS_ARGS_FILE" ]; then
   ok "detect-secrets: not called when the built-in list is asked for"
 else
   bad "detect-secrets: called although --secret-scanner builtin was given"
+fi
+# a tool the scan starts runs git too: the project's git config must not get
+# a command run that way either
+(cd "$WORK/gitcfg" && git config --unset core.worktree)
+rm -f "$WORK/marks"/*
+touch -t 200201010000 "$WORK/gitcfg/notes/config.py"
+: > "$DS_ARGS_FILE"
+PATH="$WORK/fake-ds:$PATH" bash "$SCAN" "$WORK/gitcfg" --secret-scanner auto > "$WORK/gitcfg-ds.out" 2> /dev/null
+ran1=$(ls -A "$WORK/marks")
+if [ -s "$DS_ARGS_FILE" ] && [ -z "$ran1" ]; then
+  ok "git config: git run by detect-secrets runs no command from the project's git config either"
+else
+  bad "git config: detect-secrets was not called, or its git ran a command from the project's git config: $(printf '%s' "$ran1" | tr '\n' ' ')"
+fi
+# with a git too old to pass the settings on, detect-secrets is not started
+mkdir "$WORK/fake-oldgit"
+cat > "$WORK/fake-oldgit/git" <<'FAKE'
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo "git version 2.30.9"; exit 0; fi
+exec "$REAL_GIT" "$@"
+FAKE
+chmod +x "$WORK/fake-oldgit/git"
+: > "$DS_ARGS_FILE"
+PATH="$WORK/fake-oldgit:$WORK/fake-ds:$PATH" bash "$SCAN" "$WORK/clean" --secret-scanner auto > "$WORK/oldgit.out" 2> /dev/null
+if [ ! -s "$DS_ARGS_FILE" ] && grep -q "^CHECK	secret-shape	ran	0	0	detect-secrets was not used, because the installed git is too old" "$WORK/oldgit.out" \
+  && grep -q "^INFO	secret-scanner	built-in list" "$WORK/oldgit.out"; then
+  ok "old git: detect-secrets is not started, and the scan says why"
+else
+  bad "old git: detect-secrets was started, or the scan does not say why it was not"
 fi
 PATH="$WORK/fake-ds-fail:$PATH" bash "$SCAN" "$WORK/dirty" --secret-scanner auto > "$WORK/fake-ds-fail.out" 2> /dev/null
 if grep -q "^CHECK	secret-shape	ran	[1-9][0-9]*	[0-9]*	detect-secrets is installed but did not run cleanly; used the built-in list" "$WORK/fake-ds-fail.out" \

@@ -85,6 +85,10 @@ git config: a repo with core.worktree is accepted|s#^\[ -z "\$(g config --includ
 nothing tracked: the scan carries on|s#^if \[ "\$N_TRACKED" -eq 0 \]; then$#if false; then#
 skip-worktree files are not reported|s#^    skipped sparse-files .*$#    :#
 environment: GIT_DIR is left set|s#^unset GIT_DIR .*$##
+environment: the git settings are not passed to child processes|s#^export GIT_CONFIG_COUNT$##
+old git: detect-secrets is started anyway|s#^    if \[ "\$GIT_ENV_OK" -ne 1 \]; then$#    if false; then#
+partial clone: git is allowed to fetch|s# -c protocol.allow=never##;s#^GIT_ALLOW_PROTOCOL= .*$#unset GIT_ALLOW_PROTOCOL#;s#^GIT_NO_LAZY_FETCH=1 .*$#unset GIT_NO_LAZY_FETCH#
+masking: private words are replaced before the secrets are hidden|s#t = maskurls(\$3)#t = maskurls(maskterms($3))#
 untracked files are not reported|s#^    skipped untracked-files .*$#    :#
 last line: no DONE line after the checks|s#^printf .DONE.t%s.t%s.t%s.n. "\$TOTAL_FINDINGS".*$##
 interrupted: the message goes wherever output points|s#not checked\\n" >&9; exit 2#not checked\\n"; exit 2#
@@ -113,7 +117,7 @@ hard-host: bare IP addresses are not looked at|s#^    while (!bad \&\& match(s, 
 private words: the list in .overlay/ is not used|s#^elif \[ -f .overlay/.private-terms \].*$#elif false; then TERMS_FILE=.overlay/.private-terms#
 private words: Windows line ends stay on the words|s#tr -d .\\r\\000. < "./\$TERMS_FILE"#cat < "./$TERMS_FILE"#
 private words: every word is searched alone, the list is ignored|s#search "\$T/raw.term" -i -F -f "\$T/terms"#search "$T/raw.term" -i -F -e ZZ_NEVER_ZZ#
-masking: private words are printed by other checks|s#t = maskterms(\$3)#t = $3#
+masking: private words are printed by other checks|s#^    t = maskterms(t)$##
 masking: URLs are left as they are|s#^    t = maskurls(t)$##
 masking: a long key used as the user name of a URL is shown|s#^        else if (length(ui) >= 16) rest = .*$##
 masking: a URL password with a slash in it is shown|s#^        if (c \&\& c < sl \&\& first .*$##

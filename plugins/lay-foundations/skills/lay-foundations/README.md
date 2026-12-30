@@ -214,7 +214,11 @@ scan that was stopped or failed part way, and none of it is a result.**
 
 A project's own git settings (`.git/config`) can name commands that git runs
 on its behalf. The scan calls git only through one wrapper that switches
-these off for every call:
+these off for every call. The same settings are also placed in the
+environment (`GIT_CONFIG_COUNT` and its numbered keys and values), so that a
+tool the scan starts inherits them: `detect-secrets` runs git itself. Passing
+settings that way needs git 2.31 or newer. With an older git the scan does
+not start `detect-secrets` at all, uses the built-in list, and says so.
 
 | Setting | What the scan does |
 |---|---|
@@ -224,18 +228,26 @@ these off for every call:
 | `diff.<name>.textconv`, `.command`, `diff.external` | Set to nothing, and searches run with `--no-textconv`. |
 | `core.pager` | The pager is never used (`--no-pager`). |
 | `core.sshCommand` | Set to `false`. The scan runs no git command that talks to a network. |
+| Fetching (a partial clone with a missing object, `remote.<name>.uploadpack`) | Git is not allowed to fetch at all: `protocol.allow=never`, an empty `GIT_ALLOW_PROTOCOL`, and `GIT_NO_LAZY_FETCH=1` (understood by git 2.45 and newer, and by older builds that carry the same fix). Any one of the three is enough. |
 | `core.worktree` | A repo that sets it is refused (exit status 2), because its files live somewhere else. |
 | `GIT_DIR`, `GIT_WORK_TREE` and the like in the environment | Unset, so the scan reads the folder it was given. |
 
 What is tested: a test repo sets marker commands for fsmonitor, a filter,
 textconv, the pager, the ssh command and a hook, and the tests confirm that
 plain `git status` runs a marker and that the scan (full and `--info`) runs
-none.
+none, also when a stand-in `detect-secrets` runs plain `git` commands of its
+own. A second test repo is set up as a partial clone with a missing object
+and a marker as its remote's upload command: plain `git status` runs the
+marker, the scan does not.
 
 What is **not** protected:
 
 - Anything you run yourself in that project outside the scan (`git status`,
   an editor's git integration, a shell prompt that shows the branch).
+- A tool started by the scan that cleans its environment before it runs
+  git, or that runs git in some way these settings do not reach. The one
+  such tool today is `detect-secrets`, and only its file listing was looked
+  at.
 - Settings in your own global or system git config that are not on the list
   above (for example a credential helper or an alias). The scan uses none of
   them, but it does not go through your config to prove that.

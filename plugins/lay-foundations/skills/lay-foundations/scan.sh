@@ -181,6 +181,12 @@ cd "$target" 2>/dev/null || die "cannot enter: $target"
 #   diff.external      set to nothing
 #   filter.<name>.*    clean, smudge and process commands set to nothing
 #   diff.<name>.*      textconv and command set to nothing
+#   protocol.allow     never: git may not fetch anything. A repo set up as a
+#                      partial clone could otherwise make git fetch a missing
+#                      object, running the remote's "uploadpack" command.
+# The same settings are also put in the environment (GIT_CONFIG_COUNT and
+# friends, git 2.31 or newer), because a tool the scan starts, such as
+# detect-secrets, runs git itself and does not go through g().
 # The filter and diff drivers are found by reading the repo's own config
 # (reading config runs nothing). GIT_OPTIONAL_LOCKS=0 stops git from quietly
 # rewriting the index, so the repo's .git folder is left as it was.
@@ -192,9 +198,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 GIT_OPTIONAL_LOCKS=0
 GIT_PAGER="cat"
 GIT_TERMINAL_PROMPT=0
-export GIT_OPTIONAL_LOCKS GIT_PAGER GIT_TERMINAL_PROMPT
+GIT_NO_LAZY_FETCH=1   # never fetch a missing object (git 2.45, and older builds that carry the fix)
+GIT_ALLOW_PROTOCOL=   # set and empty: no transport is allowed at all
+export GIT_OPTIONAL_LOCKS GIT_PAGER GIT_TERMINAL_PROMPT GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL
 GITC=(--no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat
   -c core.sshCommand=false -c diff.external= -c submodule.recurse=false
+  -c protocol.allow=never
   -c color.ui=never -c core.quotePath=false
   -c grep.patternType=default -c grep.fullName=false -c grep.column=false
   -c grep.heading=false -c grep.break=false -c grep.lineNumber=false)
@@ -223,6 +232,32 @@ while IFS= read -r key; do
     GITC+=(-c "diff.$name.textconv=" -c "diff.$name.command=")
   fi
 done < <(g config --includes --name-only --get-regexp '^(filter|diff)\..*\.(clean|smudge|process|textconv|command)$' 2>/dev/null)
+
+# Hand every "-c key=value" above to child processes too, through the
+# environment. Needs git 2.31 or newer; with an older git no other tool that
+# runs git is started (see check_secret_shape).
+GIT_ENV_OK=0
+gitver=$(git --version 2>/dev/null | sed -n 's/^git version \([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')
+gitmajor=${gitver%% *}
+gitminor=${gitver##* }
+if [ -n "$gitver" ] && { [ "$gitmajor" -gt 2 ] || { [ "$gitmajor" -eq 2 ] && [ "$gitminor" -ge 31 ]; }; }; then
+  GIT_ENV_OK=1
+fi
+n_env=0
+i_arg=0
+while [ "$i_arg" -lt "${#GITC[@]}" ]; do
+  if [ "${GITC[$i_arg]}" = "-c" ]; then
+    kv=${GITC[$((i_arg + 1))]}
+    export "GIT_CONFIG_KEY_$n_env=${kv%%=*}"
+    export "GIT_CONFIG_VALUE_$n_env=${kv#*=}"
+    n_env=$((n_env + 1))
+    i_arg=$((i_arg + 2))
+  else
+    i_arg=$((i_arg + 1))
+  fi
+done
+GIT_CONFIG_COUNT=$n_env
+export GIT_CONFIG_COUNT
 
 # The temp folder must not land inside the project, so a TMPDIR that is not
 # an absolute path is ignored.
@@ -597,8 +632,9 @@ mask() {
     return out s
   }
   {
-    t = maskterms($3)
-    t = maskurls(t)
+    # Secrets first, private words last: the "[private word]" marker holds a
+    # space, which would cut a URL or a value in two and leave half unmasked.
+    t = maskurls($3)
     t = maskquery(t)
     t = maskauth(t)
     t = maskkv(t)
@@ -610,6 +646,7 @@ mask() {
     t = maskre(t, "sk-[A-Za-z0-9_-]+", 20, 3)
     t = maskre(t, "AIza[0-9A-Za-z_-]+", 30, 4)
     t = maskre(t, "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_.-]+", 20, 3)
+    t = maskterms(t)
     if (length(t) > max) t = substr(t, 1, max) " ..."
     print $1 "\t" $2 "\t" t
   }'
@@ -832,7 +869,11 @@ secret_merge() {
 check_secret_shape() {
   local used="" tried=""
   if [ "$scanner_arg" = "auto" ] && command -v detect-secrets >/dev/null 2>&1; then
-    if secret_detect_secrets; then used="detect-secrets"; else tried="detect-secrets"; : > "$FIND"; fi
+    if [ "$GIT_ENV_OK" -ne 1 ]; then
+      # detect-secrets runs git itself; without the environment settings the
+      # project's own git config could make that git run a command
+      tried="detect-secrets was not used, because the installed git is too old (before 2.31) to pass the scan's safety settings on to it; detect-secrets"
+    elif secret_detect_secrets; then used="detect-secrets"; else tried="detect-secrets"; : > "$FIND"; fi
   fi
   # The built-in list always runs as well: detect-secrets and the list each
   # catch things the other does not.
