@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Rupert's Claude Code skills \u2014 each one an independently installable plugin.",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "plugins": [
     {
@@ -87,6 +87,68 @@
         "security",
         "duplication",
         "refactoring"
+      ]
+    },
+    {
+      "name": "smoke-gate",
+      "source": "./plugins/smoke-gate",
+      "description": "/smoke-gate \u2014 decides whether the work in this thread actually needs a browser smoke test (front-end files, or a new or changed user-facing flow), shows its reasoning, and only on your go-ahead runs a short smoke on desktop and a phone-width screen. Never starts a browser unprompted. Report-only.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "smoke-test",
+        "browser",
+        "playwright",
+        "quality",
+        "workflow"
+      ]
+    },
+    {
+      "name": "convert-for-fable",
+      "source": "./plugins/convert-for-fable",
+      "description": "/convert-for-fable \u2014 checks whether a plan or spec is ready for, and worth, the top-tier Claude model, picks the build route (switch this thread, fresh thread, background agent, or split by phase) and writes a self-contained handoff brief.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "model-choice",
+        "handoff",
+        "spec",
+        "planning",
+        "workflow"
+      ]
+    },
+    {
+      "name": "eli5",
+      "source": "./plugins/eli5",
+      "description": "/eli5 \u2014 re-explains the previous reply in plain language: one sustained analogy, a cause-and-effect chain, where the analogy breaks, and the original question carried forward. For a smart adult new to the technical layer, not a literal child.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "explain",
+        "plain-language",
+        "learning"
+      ]
+    },
+    {
+      "name": "stepbystep",
+      "source": "./plugins/stepbystep",
+      "description": "/stepbystep \u2014 turns the next stage of a build, deploy, install or migration in the thread into a short numbered list of things YOU do: one action per step, the exact thing to paste, what you should see, and the safety step before anything risky.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "runbook",
+        "steps",
+        "deploy",
+        "plain-language",
+        "workflow"
       ]
     }
   ]
