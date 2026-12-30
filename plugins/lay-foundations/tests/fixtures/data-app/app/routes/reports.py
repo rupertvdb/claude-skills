@@ -1,4 +1,4 @@
-"""Report routes. PLANTED: role tests written here, and a direct AI call."""
+"""Report routes."""
 from openai import OpenAI
 
 SUMMARY_API = "https://api.openai.com/v1/chat/completions"

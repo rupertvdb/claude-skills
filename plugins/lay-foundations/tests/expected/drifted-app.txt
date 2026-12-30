@@ -19,7 +19,7 @@ FINDING	no-backup-doc	-	-	no documented backup and restore steps
 CHECK	no-backup-doc	ran	1
 CHECK	direct-vendor-call	off	0
 HINT	customer-data	migrations/001_rooms.sql	2	CREATE TABLE rooms (
-HINT	customer-data	migrations/002_customers.sql	3	CREATE TABLE customers (
+HINT	customer-data	migrations/002_customers.sql	2	CREATE TABLE customers (
 HINT	logins	-	-	no sign found
 HINT	hosted	-	-	no sign found
 HINT	paid-ai	-	-	no sign found

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# PLANTED: needs a file from the private overlay folder, and reads two
-# settings nobody documented.
+# Loads local settings, then lists the notes.
 set -eu
 . .overlay/local.sh
 dir="${BACKUP_DIR:-backups}"

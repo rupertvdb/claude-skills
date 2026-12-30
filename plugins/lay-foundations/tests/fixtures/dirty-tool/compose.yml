@@ -1,4 +1,4 @@
-# Optional local sync helper. PLANTED: an undocumented setting and a host name.
+# Optional local sync helper.
 services:
   sync:
     image: python:3.12-slim

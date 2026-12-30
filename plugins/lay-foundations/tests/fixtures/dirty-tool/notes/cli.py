@@ -1,8 +1,8 @@
-"""notes-tool: add and list short notes. PLANTED defects inside."""
+"""notes-tool: add and list short notes."""
 import os
 import sys
 
-# outside-import: climbs two folders up from a file that is one folder deep
+# the shared helpers live next to this checkout
 sys.path.insert(0, "../../shared-lib")
 
 from . import config
@@ -13,7 +13,6 @@ def notes_file():
 
 
 def settings():
-    # env-undocumented: none of these three is in .env.example
     region = os.environ["NOTES_REGION"]
     debug = os.environ.get("NOTES_DEBUG")
     proxy = os.getenv("NOTES_PROXY")

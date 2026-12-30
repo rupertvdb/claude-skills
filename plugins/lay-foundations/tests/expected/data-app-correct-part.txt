@@ -16,9 +16,9 @@ CHECK	counting-id	ran	0
 CHECK	scattered-permission	ran	0
 CHECK	no-backup-doc	ran	0
 CHECK	direct-vendor-call	ran	0
-HINT	customer-data	migrations/001_orgs_and_customers.sql	5	CREATE TABLE schema_migrations (version text PRIMARY KEY);
-HINT	customer-data	migrations/001_orgs_and_customers.sql	7	CREATE TABLE organisations (
-HINT	customer-data	migrations/001_orgs_and_customers.sql	12	CREATE TABLE customers (
+HINT	customer-data	migrations/000_legacy_cleanup.sql	5	CREATE TABLE legacy_imports (id serial PRIMARY KEY, raw text);
+HINT	customer-data	migrations/001_orgs_and_customers.sql	3	CREATE TABLE schema_migrations (version text PRIMARY KEY);
+HINT	customer-data	migrations/001_orgs_and_customers.sql	5	CREATE TABLE organisations (
 HINT	logins	app/auth.py	5	def password_hash(password, salt):
 HINT	logins	app/auth.py	9	def login(user, password):
 HINT	logins	app/auth.py	10	return user.password_digest == password_hash(password, user.salt)

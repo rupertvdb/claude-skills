@@ -1,8 +1,6 @@
-# notes-tool (the dirty copy)
+# notes-tool
 
-The same tiny notes tool as the clean fixture, with one planted defect for
-each core check. Everything here is invented. The "secrets" are made-up
-strings that open nothing.
+A tiny command-line tool that keeps short notes in one text file.
 
 ## Install
 

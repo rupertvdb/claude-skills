@@ -13,10 +13,11 @@
 #   - It runs nothing from the project and sends nothing anywhere.
 #
 # Needs: bash 3.2 or newer, git, and the standard tools grep, awk, sed, sort,
-# head, wc, tr and mktemp. Nothing to install.
+# head, wc, tr, cut, cat and mktemp. Nothing to install.
 #
 # Usage:
 #   scan.sh [project-path] [--packs LIST] [--secret-scanner auto|builtin]
+#   scan.sh [project-path] --info
 #
 #   project-path      a folder inside a git repo (default: the current folder).
 #                     The whole repo is scanned from its root.
@@ -26,13 +27,23 @@
 #   --secret-scanner  auto (default): use detect-secrets when it is installed,
 #                     together with the short built-in list.
 #                     builtin: use the built-in list only.
+#   --info            print only the INFO and SKIPPED lines (which repo, which
+#                     branch and commit, how many files) and run no check.
 #
 # Output, tab separated:
 #   INFO     <key> <value>
 #   FINDING  <check> <file> <line> <matched text, secrets masked>
 #   CHECK    <check> <ran|not-checked|off> <total findings> <shown> <note>
 #   HINT     <pack> <file> <line> <text>      (signs that a pack may apply)
-#   DONE     <total findings> <checks not run>
+#   SKIPPED  <what> <count> <why>             (things the scan did not read)
+#   DONE     <total findings> <checks not fully run> <SKIPPED lines>
+# The DONE line is always the last line of a scan that finished. Output with
+# no DONE line comes from a scan that was stopped or failed: none of it is a
+# result, and it must be treated as "not checked".
+# CHECK status: "ran" = the check read everything it could; "partly-checked" =
+# it has findings but could not read some files (see its note); "not-checked"
+# = it could not run at all; "off" = its pack is off. Only "ran" with a total
+# of 0 means the check found nothing.
 # A file-level finding has "-" for the line (and for the file, when the
 # finding is about the whole repo).
 #
@@ -76,7 +87,7 @@ RE_SECRET_FILE='(^|/)(\.env(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore)|id_(
 RE_SECRET_PROVIDER='-----BEGIN [A-Z ]*PRIVATE KEY-----|(^|[^A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}($|[^A-Za-z0-9])|(^|[^A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|(^|[^A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{10}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20}|(^|[^A-Za-z0-9])[sr]k_live_[A-Za-z0-9]{16}|(^|[^A-Za-z0-9])AIza[0-9A-Za-z_-]{35}|(^|[^A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.'
 RE_SECRET_ASSIGN='(password|passwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key)[A-Za-z0-9_]*["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{12,}["'"'"']'
 RE_SECRET_ENVLINE='^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)[A-Z0-9_]*=[^[:space:]"'"'"'$<{]{12,}[[:space:]]*$'
-RE_SECRET_URL='[A-Za-z][A-Za-z0-9+.-]*://[^/[:space:]:@]*:[^/[:space:]:@]{3,}@'
+RE_SECRET_URL='[A-Za-z][A-Za-z0-9+.-]*://[^/[:space:]:@]*:[^/[:space:]"'"'"']{3,}@'
 RE_SECRET_PLACEHOLDER='change[-_]?me|your[-_]|<[^>]+>|\$\{|\{\{|x{6,}|\*{4,}'
 
 # env-undocumented: a cheap first pass; the awk in check_env_undocumented extracts names
@@ -123,12 +134,14 @@ usage() {
 target=""
 packs_arg="none"
 scanner_arg="auto"
+info_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --packs) [ $# -ge 2 ] || die "--packs needs a value"; packs_arg=$2; shift 2 ;;
     --packs=*) packs_arg=${1#--packs=}; shift ;;
     --secret-scanner) [ $# -ge 2 ] || die "--secret-scanner needs a value"; scanner_arg=$2; shift 2 ;;
     --secret-scanner=*) scanner_arg=${1#--secret-scanner=}; shift ;;
+    --info) info_only=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) die "unknown option: $1" ;;
     *) [ -z "$target" ] || die "give one project path, not several"; target=$1; shift ;;
@@ -151,38 +164,144 @@ done
 case "$scanner_arg" in auto|builtin) ;; *) die "unknown --secret-scanner value: $scanner_arg" ;; esac
 
 command -v git >/dev/null 2>&1 || die "git is not installed"
-for tool in grep awk sed sort head wc tr mktemp; do
+for tool in grep awk sed sort head wc tr cut cat mktemp; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
 [ -d "$target" ] || die "not a folder: $target"
 cd "$target" 2>/dev/null || die "cannot enter: $target"
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repo: $target"
+
+# ---------------------------------------------------------------------------
+# Git, made safe for a repo that is not trusted. A project's own .git/config
+# can name commands that git runs for it. Every git call below goes through
+# g(), which switches those off:
+#   core.fsmonitor     a command git runs to ask which files changed
+#   core.hooksPath     hooks (pointed at nothing; no hook can run)
+#   core.pager         never used (--no-pager), and set to cat
+#   core.sshCommand    never used (no network command is run), and set to false
+#   diff.external      set to nothing
+#   filter.<name>.*    clean, smudge and process commands set to nothing
+#   diff.<name>.*      textconv and command set to nothing
+# The filter and diff drivers are found by reading the repo's own config
+# (reading config runs nothing). GIT_OPTIONAL_LOCKS=0 stops git from quietly
+# rewriting the index, so the repo's .git folder is left as it was.
+# Not covered: a repo whose config sets core.worktree is refused.
+# ---------------------------------------------------------------------------
+# A GIT_DIR or GIT_WORK_TREE left in the environment would point git at some
+# other repo than the folder that was asked for.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
+GIT_OPTIONAL_LOCKS=0
+GIT_PAGER="cat"
+GIT_TERMINAL_PROMPT=0
+export GIT_OPTIONAL_LOCKS GIT_PAGER GIT_TERMINAL_PROMPT
+GITC=(--no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat
+  -c core.sshCommand=false -c diff.external= -c submodule.recurse=false
+  -c color.ui=never -c core.quotePath=false
+  -c grep.patternType=default -c grep.fullName=false -c grep.column=false
+  -c grep.heading=false -c grep.break=false -c grep.lineNumber=false)
+g() { git "${GITC[@]}" "$@"; }
+
+# Asked before anything else: with core.worktree set, git would read the
+# files of some other folder.
+[ -z "$(g config --includes --get core.worktree 2>/dev/null)" ] \
+  || die "this repo's config sets core.worktree (its files live in another folder), which the scan does not support"
+ROOT=$(g rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repo: $target"
 cd "$ROOT" 2>/dev/null || die "cannot enter the repo root"
+while IFS= read -r key; do
+  case "$key" in
+    filter.*.clean|filter.*.smudge|filter.*.process|diff.*.textconv|diff.*.command) ;;
+    *) continue ;;
+  esac
+  kind=${key%%.*}
+  name=${key#*.}
+  name=${name%.*}
+  case "$name" in
+    *=*) die "a $kind driver in this repo's config has a name with = in it, so its command cannot be switched off" ;;
+  esac
+  if [ "$kind" = "filter" ]; then
+    GITC+=(-c "filter.$name.clean=" -c "filter.$name.smudge=" -c "filter.$name.process=" -c "filter.$name.required=false")
+  else
+    GITC+=(-c "diff.$name.textconv=" -c "diff.$name.command=")
+  fi
+done < <(g config --includes --name-only --get-regexp '^(filter|diff)\..*\.(clean|smudge|process|textconv|command)$' 2>/dev/null)
 
 # The temp folder must not land inside the project, so a TMPDIR that is not
 # an absolute path is ignored.
 case "${TMPDIR:-}" in /*) tmp_base=$TMPDIR ;; *) tmp_base=/tmp ;; esac
 T=$(mktemp -d "$tmp_base/lay-foundations-scan.XXXXXX") || die "cannot create a temp folder"
 trap 'rm -rf "$T"' EXIT
-
-# Every git call: no pager, no colour, plain file names, and none of the
-# user's grep settings.
-g() {
-  git --no-pager -c color.ui=never -c core.quotePath=false \
-    -c grep.patternType=default -c grep.fullName=false -c grep.column=false \
-    -c grep.heading=false -c grep.break=false -c grep.lineNumber=false "$@"
-}
-
-g ls-files > "$T/files" 2>/dev/null || die "git ls-files failed"
+# Stopped half way: say so. Without a DONE line the output is not a result.
+# The message goes to a copy of the scan's own output (9), because the signal
+# can arrive while the output of a search is pointed at a temp file.
+exec 9>&1
+trap 'printf "ERROR\tthe scan was interrupted before it finished; treat everything above as not checked\n" >&9; exit 2' INT TERM HUP
 
 # File names in the scanned repo are not trusted. A name may start with "-"
 # (a tool would read it as an option) or hold "=" (awk would read it as a
 # variable assignment). So a repo file is never handed to a tool as a bare
-# argument: it is fed on stdin as "./name", or for awk file operands passed
-# as "./name". git grep is only ever given fixed path patterns after "--".
-# A name holding a newline, a double quote or a backslash is printed by git in
-# quoted form; such a file is still searched by git grep, but the checks that
-# open files by name (requirements, example env, workflows, SQL) skip it.
+# argument: it is fed on stdin as "./name". git grep is only ever given fixed
+# path patterns after "--".
+# Names are read from git with NUL separators, so quotes, backslashes and
+# spaces in a name are kept exactly. A name holding a newline or a tab cannot
+# be kept in a list of lines: such files are counted and reported as SKIPPED
+# for the checks that go by file name (git grep still searches their text).
+SKIPPED_LINES=0
+skipped() { # what, count, why
+  printf 'SKIPPED\t%s\t%s\t%s\n' "$1" "$2" "$3"
+  SKIPPED_LINES=$((SKIPPED_LINES + 1))
+}
+TAB=$(printf '\t')
+SOH=$(printf '\001')
+# zlines: a NUL-separated list on stdin becomes one name per line; a newline
+# inside a name becomes the byte 001, which marks the name as odd.
+zlines() { tr '\n\000' '\001\n'; }
+g ls-files -z > "$T/files.z" 2>/dev/null || die "git ls-files failed"
+zlines < "$T/files.z" > "$T/files.all"
+grep -v "[$SOH$TAB]" "$T/files.all" > "$T/files" || true
+N_TRACKED=$(wc -l < "$T/files.all" | tr -d ' ')
+N_ODD=$(grep -c "[$SOH$TAB]" "$T/files.all" || true)
+g ls-files -z --others --exclude-standard 2>/dev/null | zlines > "$T/untracked" || die "git ls-files failed"
+N_UNTRACKED=$(wc -l < "$T/untracked" | tr -d ' ')
+# Tracked files that git has been told to leave out of the work tree (a
+# sparse checkout, or a "skip-worktree" flag set by hand). git grep passes
+# over them without a word, so they are counted here and reported.
+N_SPARSE=$(g ls-files -t -z 2>/dev/null | zlines | grep -c '^S ')
+
+BRANCH=$(g symbolic-ref --short -q HEAD 2>/dev/null) || BRANCH="(no branch: detached)"
+COMMIT=$(g rev-parse --short -q --verify HEAD 2>/dev/null) || COMMIT="(no commits yet)"
+if g status --porcelain --untracked-files=no --ignore-submodules=all > "$T/status" 2>/dev/null; then
+  N_CHANGED=$(wc -l < "$T/status" | tr -d ' ')
+else
+  N_CHANGED="an unknown number of (git status failed)"
+fi
+
+print_info() {
+  printf 'INFO\tscan\tlay-foundations scan.sh %s\n' "$VERSION"
+  printf 'INFO\troot\t%s\n' "$ROOT"
+  printf 'INFO\tbranch\t%s\n' "$BRANCH"
+  printf 'INFO\tcommit\t%s\n' "$COMMIT"
+  printf 'INFO\ttracked-files\t%s\n' "$N_TRACKED"
+  printf 'INFO\tchanged-files\t%s tracked files differ from the last commit; the scan reads them as they are now\n' "$N_CHANGED"
+  printf 'INFO\tread-only\tnothing in the project was run or changed\n'
+  if [ "$N_UNTRACKED" -gt 0 ]; then
+    skipped untracked-files "$N_UNTRACKED" "not tracked by git and not ignored; the scan reads tracked files only, so these were not scanned"
+  fi
+  if [ "$N_SPARSE" -gt 0 ]; then
+    skipped sparse-files "$N_SPARSE" "tracked files flagged to be left out of the work tree (sparse checkout or skip-worktree); their content was not searched"
+  fi
+  if [ "$N_ODD" -gt 0 ]; then
+    skipped odd-file-names "$N_ODD" "tracked files with a newline or tab in the name; the checks that go by file name did not see them"
+  fi
+}
+
+if [ "$N_TRACKED" -eq 0 ]; then
+  print_info
+  die "nothing to check: this repo has no tracked files ($N_UNTRACKED untracked files were not scanned). This is not a clean result."
+fi
+if [ "$info_only" -eq 1 ]; then
+  print_info
+  printf 'DONE\t0\t0\t%s\n' "$SKIPPED_LINES"
+  exit 0
+fi
 
 # Path filters for git grep. "." first, because an exclude needs a positive.
 X_LOCK=(':(exclude)*.lock' ':(exclude)*.lockb' ':(exclude)*package-lock.json' ':(exclude)*npm-shrinkwrap.json' ':(exclude)*pnpm-lock.yaml' ':(exclude)*go.sum')
@@ -193,15 +312,103 @@ X_LICENCE=(':(exclude)LICENSE*' ':(exclude)LICENCE*' ':(exclude)COPYING*')
 X_TESTS=(':(exclude)test/*' ':(exclude)tests/*' ':(exclude)*/test/*' ':(exclude)*/tests/*' ':(exclude)*__tests__/*' ':(exclude)*test_*' ':(exclude)*_test.*' ':(exclude)*.test.*' ':(exclude)*.spec.*')
 CODE=('*.py' '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' '*.cjs' '*.go' '*.rb' '*.php' '*.java' '*.kt' '*.cs' '*.rs')
 
+# ---------------------------------------------------------------------------
+# Binary files, and text files a project marks as binary.
+# git grep -I skips binary files. It also skips any file the project's own
+# .gitattributes marks as binary ("-diff", "binary"), which would let a
+# project hide text from every check. So the scan works out for itself which
+# files really are binary (a zero byte in the first 8000 bytes, the same test
+# git uses) and searches the rest whatever the attributes say.
+#   $T/binary   files that really are binary: counted, reported, not searched
+#   $T/hidden   text files marked binary by attributes: searched anyway
+# ---------------------------------------------------------------------------
+N_BINARY=0
+N_HIDDEN=0
+N_HIDDEN_ODD=0
+LIST_FAILED=0
+is_binary() { # a repo file name; true when its first 8000 bytes hold a zero byte
+  local all kept
+  all=$(head -c 8000 < "./$1" | wc -c | tr -d ' ')
+  kept=$(head -c 8000 < "./$1" | tr -d '\000' | wc -c | tr -d ' ')
+  [ "$all" != "$kept" ]
+}
+binary_lists() {
+  local rc f attr value
+  : > "$T/binary"; : > "$T/hidden"
+  g grep --no-color --no-textconv -a -l -z -e '' -- . > "$T/all.z" 2>> "$T/stderr"
+  rc=$?; [ "$rc" -le 1 ] || LIST_FAILED=1
+  g grep --no-color --no-textconv -I -l -z -e '' -- . > "$T/text.z" 2>> "$T/stderr"
+  rc=$?; [ "$rc" -le 1 ] || LIST_FAILED=1
+  zlines < "$T/all.z" > "$T/all.l"
+  zlines < "$T/text.z" > "$T/text.l"
+  # files git grep -I would skip
+  awk 'NR == FNR { t[$0] = 1; next } !($0 in t)' "$T/text.l" "$T/all.l" > "$T/skipcand"
+  [ -s "$T/skipcand" ] || return 0
+  # Which of them are skipped because of an attribute, not because of content?
+  tr '\n\001' '\000\n' < "$T/skipcand" | g check-attr -z --stdin diff 2>> "$T/stderr" | zlines > "$T/attr.l" || LIST_FAILED=1
+  # shellcheck disable=SC2034  # the attribute name is read and not used
+  while IFS= read -r f && IFS= read -r attr && IFS= read -r value; do
+    case "$value" in
+      unspecified|set) printf '%s\n' "$f" >> "$T/binary" ;;
+      *)
+        # an attribute forces "binary": look at the content ourselves
+        if [ -L "./$f" ] || [ ! -f "./$f" ]; then continue; fi
+        case "$f" in *"$SOH"*) N_HIDDEN_ODD=$((N_HIDDEN_ODD + 1)); continue ;; esac
+        if is_binary "$f"; then
+          printf '%s\n' "$f" >> "$T/binary"
+        else
+          # shellcheck disable=SC1003  # a lone backslash is meant
+          case "$f" in
+            *'"'*|*'\'*|*"$TAB"*) N_HIDDEN_ODD=$((N_HIDDEN_ODD + 1)) ;;
+            *) printf '%s\n' "$f" >> "$T/hidden" ;;
+          esac
+        fi ;;
+    esac
+  done < "$T/attr.l"
+  N_BINARY=$(wc -l < "$T/binary" | tr -d ' ')
+  N_HIDDEN=$(wc -l < "$T/hidden" | tr -d ' ')
+}
+
 SEARCH_FAILED=0
 # search <outfile> <git grep arguments>: appends raw "file:line:text" lines.
 # Never run this inside a pipe, or the failure flag is lost.
 search() {
   local out=$1 rc
   shift
-  g grep --no-color -n -I "$@" >> "$out" 2>> "$T/stderr"
+  g grep --no-color --no-textconv -n -I "$@" > "$T/s.main" 2>> "$T/stderr"
   rc=$?
   [ "$rc" -le 1 ] || SEARCH_FAILED=1
+  if [ "$N_HIDDEN" -gt 0 ]; then
+    # the same search with every file read as text, kept only for the
+    # text files that the project's attributes mark as binary
+    g grep --no-color --no-textconv -n -a "$@" > "$T/s.all" 2>> "$T/stderr"
+    rc=$?
+    [ "$rc" -le 1 ] || SEARCH_FAILED=1
+    awk 'NR == FNR { h[$0] = 1; next } { i = index($0, ":"); if (i > 1 && (substr($0, 1, i - 1) in h)) print }' "$T/hidden" "$T/s.all" > "$T/s.hid"
+    sort -t : -k1,1 -k2,2n "$T/s.main" "$T/s.hid" >> "$out"
+  else
+    cat "$T/s.main" >> "$out"
+  fi
+  [ "$LIST_FAILED" -eq 0 ] || SEARCH_FAILED=1
+  return 0
+}
+# search_files <outfile> <git grep arguments>: the names of matching files
+search_files() {
+  local out=$1 rc
+  shift
+  g grep --no-color --no-textconv -l -I "$@" > "$T/s.main" 2>> "$T/stderr"
+  rc=$?
+  [ "$rc" -le 1 ] || SEARCH_FAILED=1
+  if [ "$N_HIDDEN" -gt 0 ]; then
+    g grep --no-color --no-textconv -l -a "$@" > "$T/s.all" 2>> "$T/stderr"
+    rc=$?
+    [ "$rc" -le 1 ] || SEARCH_FAILED=1
+    awk 'NR == FNR { h[$0] = 1; next } ($0 in h)' "$T/hidden" "$T/s.all" > "$T/s.hid"
+    sort -u "$T/s.main" "$T/s.hid" >> "$out"
+  else
+    cat "$T/s.main" >> "$out"
+  fi
+  [ "$LIST_FAILED" -eq 0 ] || SEARCH_FAILED=1
   return 0
 }
 
@@ -211,8 +418,21 @@ has_file_i() { grep -E -i -q -- "$1" "$T/files"; }
 # raw "file:line:text" -> "file<TAB>line<TAB>text" (a file name holding a
 # colon is split in the wrong place; the scan does not try to handle that).
 AWK_SPLIT='
-function splitgg(s,   i, r, j) {
-  i = index(s, ":"); GF = substr(s, 1, i - 1); r = substr(s, i + 1)
+function splitgg(s,   i, r, j, c, n) {
+  if (substr(s, 1, 1) == "\"") {
+    # git puts a name that holds a quote, a backslash or a control character
+    # in quotes, with backslash escapes. Read up to the closing quote.
+    GF = ""; n = length(s)
+    for (i = 2; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") { i++; c = substr(s, i, 1); if (c != "\"" && c != "\\") c = "\\" c }
+      else if (c == "\"") break
+      GF = GF c
+    }
+    r = substr(s, i + 2)
+  } else {
+    i = index(s, ":"); GF = substr(s, 1, i - 1); r = substr(s, i + 1)
+  }
   j = index(r, ":"); GL = substr(r, 1, j - 1); GT = substr(r, j + 1)
   gsub(/\t/, " ", GT); sub(/^ +/, "", GT); sub(/\r$/, "", GT)
 }
@@ -221,10 +441,42 @@ to_tab() { awk "$AWK_SPLIT"'{ splitgg($0); print GF "\t" GL "\t" GT }'; }
 
 add() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$FIND"; }
 
-# Masks secret-shaped values in the text column and cuts long lines.
+# The private word list, if the project has one. It is read once, here, so
+# that every printed line can have those words hidden, whichever check found
+# the line. Blank lines are dropped (an empty search pattern matches all).
+TERMS_FILE=""
+N_TERMS=0
+: > "$T/terms"
+if [ -f .private-terms ] && [ ! -L .private-terms ]; then TERMS_FILE=.private-terms
+elif [ -f .overlay/.private-terms ] && [ ! -L .overlay/.private-terms ] && [ ! -L .overlay ]; then TERMS_FILE=.overlay/.private-terms
+fi
+if [ -n "$TERMS_FILE" ]; then
+  tr -d '\r\000' < "./$TERMS_FILE" | awk 'length($0) > 0' > "$T/terms"
+  N_TERMS=$(wc -l < "$T/terms" | tr -d ' ')
+fi
+
+# Hides secret-shaped values and private words in the text column and cuts
+# long lines. Every FINDING and HINT line goes through here.
 # strict=1 (secret-shape) hides every value that follows a secret-like name.
 mask() {
-  awk -F '\t' -v strict="$1" -v max="$TEXT_MAX" '
+  awk -F '\t' -v strict="$1" -v max="$TEXT_MAX" -v termsfile="$T/terms" '
+  BEGIN {
+    nt = 0
+    while ((getline line < termsfile) > 0) if (length(line) > 0) term[++nt] = tolower(line)
+    close(termsfile)
+  }
+  # a private word is never printed, whichever check found the line
+  function maskterms(s,   k, out, low, i, n) {
+    for (k = 1; k <= nt; k++) {
+      out = ""; low = tolower(s); n = length(term[k])
+      while ((i = index(low, term[k])) > 0) {
+        out = out substr(s, 1, i - 1) "[private word]"
+        s = substr(s, i + n); low = substr(low, i + n)
+      }
+      s = out s
+    }
+    return s
+  }
   function maskre(s, re, minlen, keep,   out, m) {
     out = ""
     while (match(s, re)) {
@@ -245,10 +497,25 @@ mask() {
     if (!quoted && v ~ /^[$][A-Za-z_][A-Za-z0-9_]*$/) return 1
     return 0
   }
-  function maskkv(s,   out, low, rest, v, q, hide) {
+  # 1 = an unquoted value that reads as code, not as a literal: a call, a
+  # dotted or subscripted name, a common keyword, or the name itself
+  # (password=password).
+  function codelike(v, name,   l) {
+    l = tolower(v)
+    if (v ~ /^[A-Za-z_][A-Za-z0-9_.]*[(]/) return 1
+    if (v ~ /^[A-Za-z_][A-Za-z0-9_]*[.[][A-Za-z_"\047$]/) return 1
+    if (l ~ /^(none|null|nil|true|false|undefined|str|string|int|bool|boolean|text|varchar|bytes)$/) return 1
+    if (l == name) return 1
+    return 0
+  }
+  function maskkv(s,   out, low, v, q, hide, name, pre) {
     out = ""
     low = tolower(s)
     while (match(low, /(password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)[a-z0-9_]*["\047]?[ \t]*[:=][ \t]*/)) {
+      name = substr(low, RSTART, RLENGTH); sub(/["\047]?[ \t]*[:=][ \t]*$/, "", name)
+      pre = substr(low, 1, RSTART - 1)
+      if (match(pre, /[a-z0-9_]+$/)) name = substr(pre, RSTART) name
+      match(low, /(password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)[a-z0-9_]*["\047]?[ \t]*[:=][ \t]*/)
       out = out substr(s, 1, RSTART + RLENGTH - 1)
       s = substr(s, RSTART + RLENGTH); low = substr(low, RSTART + RLENGTH)
       q = substr(s, 1, 1)
@@ -256,29 +523,84 @@ mask() {
       v = s
       if (q != "") { if (index(v, q) > 0) v = substr(v, 1, index(v, q) - 1) }
       else { if (match(v, /[ \t"\047,;)]/)) v = substr(v, 1, RSTART - 1) }
-      hide = 0
-      if (length(v) >= 6) {
-        if (strict == 1 || q != "") hide = 1
-        else if (length(v) >= 8 && v ~ /[0-9]/) hide = 1
-      }
-      # Left readable: a complete placeholder, and (outside strict mode) an
-      # unquoted function call. A quoted literal is always hidden, whatever
-      # characters it starts with or holds.
+      # A value of 6 or more characters is hidden. Left readable: a complete
+      # placeholder, and (outside strict mode) an unquoted value that reads
+      # as code. A quoted literal is always hidden, whatever it holds.
+      hide = (length(v) >= 6)
       if (placeholder(v, q != "")) hide = 0
-      if (q == "" && strict != 1 && v ~ /^[A-Za-z_][A-Za-z0-9_.]*[(]$/) hide = 0
+      if (q == "" && strict != 1 && codelike(v, name)) hide = 0
       if (hide) out = out substr(v, 1, 2) "****"; else out = out v
       s = substr(s, length(v) + 1); low = substr(low, length(v) + 1)
     }
     return out s
   }
-  {
-    t = $3
-    # the password inside scheme://user:password@host (the user may be empty)
-    while (match(t, /:\/\/[^\/ \t:@]*:[^\/ \t:@]+@/)) {
-      u = substr(t, RSTART, RLENGTH); sub(/:[^:@]+@$/, ":****@", u); sub(/^:\/\//, ":\001\001", u)
-      t = substr(t, 1, RSTART - 1) u substr(t, RSTART + RLENGTH)
+  # One URL: hides the password (it may hold @ : or /), a long key used as
+  # the user name, and the whole path of a webhook address.
+  function maskurl(u,   i, scheme, rest, at, p, ui, sl, c, first) {
+    i = index(u, "://"); scheme = substr(u, 1, i + 2); rest = substr(u, i + 3)
+    at = 0
+    for (p = length(rest); p > 0; p--) if (substr(rest, p, 1) == "@") { at = p; break }
+    if (at > 0) {
+      ui = substr(rest, 1, at - 1)
+      sl = match(ui, /[\/?#]/)
+      c = index(ui, ":")
+      if (!sl) {
+        if (c) rest = substr(ui, 1, c) "****" substr(rest, at)
+        else if (length(ui) >= 16) rest = substr(ui, 1, 2) "****" substr(rest, at)
+      } else {
+        # the @ may sit in the path or query (host:8080/x?mail=a@b), or the
+        # password may hold a slash; only "host" or "host:port" before the
+        # first slash reads as the first case
+        first = substr(ui, 1, sl - 1)
+        if (c && c < sl && first !~ /^[^:]*:[0-9]*$/) rest = substr(ui, 1, c) "****" substr(rest, at)
+      }
     }
-    gsub(/\001\001/, "//", t)
+    if (tolower(rest) ~ /hook/) {
+      p = index(rest, "/")
+      if (p && length(rest) > p) rest = substr(rest, 1, p) "****"
+    }
+    return scheme rest
+  }
+  function maskurls(s,   out, a, n) {
+    out = ""
+    while (match(s, /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^ \t"\047<>]+/)) {
+      a = RSTART; n = RLENGTH   # maskurl runs match() itself
+      out = out substr(s, 1, a - 1) maskurl(substr(s, a, n))
+      s = substr(s, a + n)
+    }
+    return out s
+  }
+  # ?key=value and &token=value in a query string
+  function maskquery(s,   out, low, v) {
+    out = ""; low = tolower(s)
+    while (match(low, /[?&][a-z0-9_.-]*(key|token|secret|sig|signature|password|passwd|pwd|auth)[a-z0-9_.-]*=/)) {
+      out = out substr(s, 1, RSTART + RLENGTH - 1)
+      s = substr(s, RSTART + RLENGTH); low = substr(low, RSTART + RLENGTH)
+      v = s
+      if (match(v, /[&# \t"\047<>)]/)) v = substr(v, 1, RSTART - 1)
+      if (length(v) >= 4 && !placeholder(v, 0)) out = out "****"; else out = out v
+      s = substr(s, length(v) + 1); low = substr(low, length(v) + 1)
+    }
+    return out s
+  }
+  # "Bearer abc123..." and "Basic dXNlcjpw..." in a header
+  function maskauth(s,   out, low, m, v, w) {
+    out = ""; low = tolower(s)
+    while (match(low, /(bearer|basic)[ \t]+[a-z0-9._~+\/=-]+/)) {
+      m = substr(s, RSTART, RLENGTH)
+      v = m; sub(/^[A-Za-z]+[ \t]+/, "", v)
+      w = substr(m, 1, length(m) - length(v))
+      if (length(v) >= 8 && (v ~ /[0-9=+\/_]/ || length(v) >= 20)) m = w "****"
+      out = out substr(s, 1, RSTART - 1) m
+      s = substr(s, RSTART + RLENGTH); low = substr(low, RSTART + RLENGTH)
+    }
+    return out s
+  }
+  {
+    t = maskterms($3)
+    t = maskurls(t)
+    t = maskquery(t)
+    t = maskauth(t)
     t = maskkv(t)
     t = maskre(t, "(AKIA|ASIA)[0-9A-Z]+", 16, 4)
     t = maskre(t, "gh[pousr]_[A-Za-z0-9]+", 20, 4)
@@ -431,8 +753,8 @@ check_hard_host() {
       u = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
       sub(/^[^:]*:\/\//, "", u); sub(/^.*@/, "", u); sub(/[:?#,;].*$/, "", u)
       if (u !~ /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/) continue
-      if (u ~ /^[0-9.]+$/) { if (!okip(u)) bad = 1 }
-      else if (!allowed(u)) bad = 1
+      if (u ~ /^[0-9.]+$/) continue   # an IP address: rule 2 decides
+      if (!allowed(u)) bad = 1
     }
     # 2. bare IP addresses
     s = GT; off = 0
@@ -583,7 +905,7 @@ check_env_undocumented() {
 check_outside_import() {
   local mode sha path target
   # 1. symlinks that point outside the repo (the target is read from git)
-  g ls-files -s | awk '$1 == "120000"' > "$T/links" || true
+  g ls-files -s -z | zlines | grep -v "$SOH" | awk '$1 == "120000"' > "$T/links" || true
   while IFS= read -r line; do
     mode=${line%% *}
     sha=$(printf '%s' "$line" | awk '{ print $2 }')
@@ -714,31 +1036,25 @@ check_overlay() {
 }
 
 check_private_terms() {
-  local tf="" n=0 term len show
-  if [ -f .private-terms ]; then tf=.private-terms
-  elif [ -f .overlay/.private-terms ]; then tf=.overlay/.private-terms
-  fi
-  if [ -z "$tf" ]; then
+  if [ -z "$TERMS_FILE" ]; then
     STATUS=not-checked
     NOTE="no .private-terms file in the repo root or in .overlay/"
     return 0
   fi
-  if grep -q -x -F -- "$tf" "$T/files"; then
-    add "$tf" - "the private word list itself is tracked by git"
+  if grep -q -x -F -- "$TERMS_FILE" "$T/files"; then
+    add "$TERMS_FILE" - "the private word list itself is tracked by git"
   fi
-  while IFS= read -r term || [ -n "$term" ]; do
-    term=${term%$'\r'}
-    [ -n "$term" ] || continue
-    n=$((n + 1))
-    len=${#term}
-    if [ "$len" -le 3 ]; then show="${term:0:1}***"; else show="${term:0:2}***"; fi
-    : > "$T/raw.term"
-    search "$T/raw.term" -i -F -e "$term" -- . ':(exclude).private-terms' ':(exclude).overlay/.private-terms'
-    awk "$AWK_SPLIT"'{ splitgg($0); print GF "\t" GL "\tprivate word " n " (" show ", " len " characters) appears on this line" }' \
-      n="$n" show="$show" len="$len" "$T/raw.term" >> "$FIND"
-  done < "$tf"
-  sort -t "$(printf '\t')" -k1,1 -k2,2n -o "$FIND" "$FIND"
-  NOTE="private words read from $tf: $n; they are never printed in full"
+  if [ "$N_TERMS" -gt 0 ]; then
+    # one search for the whole list; awk then says which word each line holds
+    search "$T/raw.term" -i -F -f "$T/terms" -- . ':(exclude).private-terms' ':(exclude).overlay/.private-terms'
+    awk "$AWK_SPLIT"'
+      NR == FNR { if (length($0) > 0) { n++; low[n] = tolower($0); len[n] = length($0); show[n] = substr($0, 1, (length($0) <= 3) ? 1 : 2) "***" } next }
+      { splitgg($0); l = tolower(GT)
+        for (k = 1; k <= n; k++) if (index(l, low[k]) > 0)
+          print GF "\t" GL "\tprivate word " k " (" show[k] ", " len[k] " characters) appears on this line" }
+    ' "$T/terms" "$T/raw.term" | sort -t "$TAB" -k1,1 -k2,2n >> "$FIND"
+  fi
+  NOTE="private words read from $TERMS_FILE: $N_TERMS; they are never printed in full"
 }
 
 # ---------------------------------------------------------------------------
@@ -748,11 +1064,20 @@ check_private_terms() {
 SQL_DONE=0
 SQL_OK=0
 SQL_NOTE=""
-# Reads every tracked .sql file once and writes "check<TAB>file<TAB>line<TAB>text".
+SQL_UNREAD=0
+SQL_MAX_BYTES=10000000   # a .sql file larger than this is not read
+SQL_MAX_STMT=200000      # a single statement longer than this is not read
+# Reads every tracked .sql file once and writes "check<TAB>file<TAB>line<TAB>text"
+# to sql.find, and "file<TAB>reason" to sql.unread for each file it could not
+# read. The files reach awk on stdin, each after a marker line that carries
+# its name, so no file name is ever an awk argument and awk can never sit
+# waiting on the terminal.
 sql_analyse() {
+  local mark f size
   [ "$SQL_DONE" -eq 0 ] || return 0
   SQL_DONE=1
   : > "$T/sql.find"
+  : > "$T/sql.unread"
   : > "$T/raw.sqlt"
   search "$T/raw.sqlt" -i -E -e "$RE_SQL_CREATE" -- '*.sql'
   if [ ! -s "$T/raw.sqlt" ]; then
@@ -765,21 +1090,29 @@ sql_analyse() {
     fi
     return 0
   fi
-  SQL_OK=1
   grep -E '\.sql$' "$T/files" | sort > "$T/sqlfiles"
-  : > "$T/sql.args"
+  mark="@@lay-foundations-sql-file-$$-${RANDOM:-0}@@"
+  : > "$T/sql.out"
+  SQL_OK=1
   while IFS= read -r f; do
-    [ -f "./$f" ] && printf '%s\n' "./$f" >> "$T/sql.args"
-  done < "$T/sqlfiles"
-  local IFS='
-'
-  set -f
-  # shellcheck disable=SC2046
-  awk '
+    if [ -L "./$f" ]; then
+      printf '%s\t%s\n' "$f" "it is a symlink, which the scan does not follow" >> "$T/sql.unread"
+      continue
+    fi
+    [ -f "./$f" ] || continue
+    size=$(wc -c < "./$f" | tr -d ' ')
+    if [ "${size:-0}" -gt "$SQL_MAX_BYTES" ]; then
+      printf '%s\t%s\n' "$f" "too large to read ($size bytes; the limit is $SQL_MAX_BYTES)" >> "$T/sql.unread"
+      continue
+    fi
+    printf '%s%s\n' "$mark" "$f"
+    cat < "./$f"
+    printf '\n'
+  done < "$T/sqlfiles" | awk -v mark="$mark" -v maxstmt="$SQL_MAX_STMT" '
   function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
   function clean(nm) { gsub(/["`]/, "", nm); sub(/^.*\./, "", nm); return nm }
   function isorg(c) { return (c ~ /^(org|organi[sz]ation|tenant|workspace)_id$/) }
-  function hasorgcol(list,   n, a, i, c) {
+  function hasorgcol(list,   n, a, i, c, m, w, j) {
     n = split(list, a, ",")
     for (i = 1; i <= n; i++) {
       c = trim(a[i]); gsub(/["`()]/, " ", c); c = trim(c)
@@ -789,28 +1122,35 @@ sql_analyse() {
     return 0
   }
   function adduniq(t, cols, f, l) { nu[t]++; ucols[t, nu[t]] = cols; ufile[t, nu[t]] = f; uline[t, nu[t]] = l }
-  function parens(s,   i, d, c, start) {
+  function parens(s,   i, d, c, start, n) {
     # the text inside the first top-level ( ... )
-    d = 0; start = 0
-    for (i = 1; i <= length(s); i++) {
+    d = 0; start = 0; n = length(s)
+    for (i = 1; i <= n; i++) {
       c = substr(s, i, 1)
       if (c == "(") { d++; if (d == 1) start = i + 1 }
       else if (c == ")") { d--; if (d == 0) return substr(s, start, i - start) }
     }
     return (start ? substr(s, start) : "")
   }
-  function process(s, f, l,   t, body, n, i, d, c, item, w, rest, cols, k) {
+  function process(s, f, l,   t, body, n, i, d, c, item, w, rest, cols, k, blen) {
     gsub(/[ \t\r\n]+/, " ", s); s = trim(tolower(s))
     if (s ~ /^create ((global |local )?(temporary|temp|unlogged) )?table /) {
+      stm[f]++
+      # In the "down" half of a migration nothing is built, so nothing counts.
+      if (section == "down") { seen[f]++; return }
       t = s; sub(/^create ((global |local )?(temporary|temp|unlogged) )?table (if not exists )?/, "", t)
       rest = t; sub(/[ (].*$/, "", t); t = clean(t)
-      if (rest ~ /^[^ (]+ partition of / || rest ~ /^[^ (]+ as /) return
+      if (t == "") return
+      if (rest ~ /^[^ (]+ partition of / || rest ~ /^[^ (]+ as /) { seen[f]++; return }
+      # no column list: not a statement this reader understands
+      if (index(rest, "(") == 0) return
+      seen[f]++
       if (!(t in tfile)) { order[++nt] = t }
       tfile[t] = f; tline[t] = l; dropped[t] = 0
       body = parens(rest)
       # split the body on top-level commas
-      n = 0; d = 0; item = ""
-      for (i = 1; i <= length(body); i++) {
+      n = 0; d = 0; item = ""; blen = length(body)
+      for (i = 1; i <= blen; i++) {
         c = substr(body, i, 1)
         if (c == "(") d++
         else if (c == ")") d--
@@ -833,6 +1173,7 @@ sql_analyse() {
       }
       return
     }
+    if (section == "down") return
     if (s ~ /^alter table /) {
       t = s; sub(/^alter table (if exists )?(only )?/, "", t)
       rest = t; sub(/ .*$/, "", t); t = clean(t); sub(/^[^ ]+ /, "", rest)
@@ -866,32 +1207,89 @@ sql_analyse() {
       return
     }
   }
-  FNR == 1 { if (stmt != "") process(stmt, sf, sl); stmt = ""; indollar = 0 }
+  # A statement is gathered piece by piece. Only statements that start with
+  # create, alter or drop are kept; the rest (inserts, data) are skipped
+  # without being stored, so a large data file costs little.
+  function resetstmt() { stmt = ""; slen = 0; have = 0; keep = 0; toolong = 0 }
+  function addpiece(p,   low) {
+    if (!have) {
+      if (p ~ /^[ \t]*$/) return
+      have = 1; sl = ln
+      low = tolower(substr(p, 1, 40))
+      keep = (low ~ /^[ \t]*(create|alter|drop)([ \t]|$)/)
+    }
+    if (!keep) return
+    if (toolong) return
+    if (slen + length(p) > maxstmt) { toolong = 1; stmt = substr(stmt " " p, 1, 300); return }
+    stmt = stmt " " p; slen += length(p) + 1
+  }
+  function endstmt() {
+    if (have && keep) {
+      if (toolong) {
+        if (tolower(substr(stmt, 1, 300)) ~ /^ *(create|alter|drop) [^;]*(table|unique index)/) unread[file] = "a statement in it is too long to read"
+      } else process(stmt, file, sl)
+    }
+    resetstmt()
+  }
+  BEGIN { resetstmt(); section = "up"; mlen = length(mark) }
+  substr($0, 1, mlen) == mark {
+    if (file != "") endstmt()
+    file = substr($0, mlen + 1); forder[++nf] = file
+    ln = 0; incomment = 0; indollar = 0; section = "up"; resetstmt()
+    next
+  }
   {
-    line = $0
-    sub(/--.*$/, "", line)
-    gsub(/\/\*[^*]*\*\//, "", line)
+    ln++
+    line = $0; sub(/\r$/, "", line)
+    low = tolower(line)
+    if (low ~ /create[ \t]+([a-z]+[ \t]+)*table/) rawct[file]++
+    # "-- migrate:up", "-- +goose Down", "-- +migrate Up": one file, two halves
+    if (low ~ /^[ \t]*--[ \t]*(migrate:|\+goose[ \t]+|\+migrate[ \t]+)(up|down)([^a-z]|$)/) {
+      endstmt()
+      section = (low ~ /(migrate:|goose[ \t]+|migrate[ \t]+)down/) ? "down" : "up"
+      incomment = 0; indollar = 0
+      next
+    }
+    if (!indollar) {
+      if (incomment) {
+        p = index(line, "*/")
+        if (!p) next
+        line = substr(line, p + 2); incomment = 0
+      }
+      while (1) {
+        dd = index(line, "--"); cc = index(line, "/*")
+        if (dd && (!cc || dd < cc)) { line = substr(line, 1, dd - 1); break }
+        if (!cc) break
+        q = index(substr(line, cc + 2), "*/")
+        if (q) line = substr(line, 1, cc - 1) " " substr(line, cc + 2 + q + 1)
+        else { line = substr(line, 1, cc - 1); incomment = 1; break }
+      }
+      # a psql command such as \set or \connect: not SQL, and it has no ";"
+      if (line ~ /^[ \t]*\\/) next
+    }
     nd = gsub(/\$[A-Za-z_]*\$/, "&", line)
     if (indollar || nd > 0) {
-      if (trim(stmt) == "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
-      stmt = stmt " " line
+      addpiece(line)
       if (nd % 2 == 1) indollar = !indollar
-      if (!indollar && line ~ /;[ \t]*$/) { process(stmt, sf, sl); stmt = "" }
+      if (!indollar && line ~ /;[ \t]*$/) endstmt()
       next
     }
     while ((p = index(line, ";")) > 0) {
-      piece = substr(line, 1, p - 1); line = substr(line, p + 1)
-      if (trim(stmt) == "" && trim(piece) != "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
-      stmt = stmt " " piece
-      process(stmt, sf, sl); stmt = ""
+      addpiece(substr(line, 1, p - 1)); endstmt()
+      line = substr(line, p + 1)
     }
-    if (trim(line) != "") {
-      if (trim(stmt) == "") { sf = FILENAME; sub(/^\.\//, "", sf); sl = FNR }
-      stmt = stmt " " line
-    }
+    addpiece(line)
   }
   END {
-    if (stmt != "") process(stmt, sf, sl)
+    if (file != "") endstmt()
+    # Backstop: a file that mentions CREATE TABLE, from which no table
+    # statement could be read, was not understood. Say so; never stay silent.
+    for (i = 1; i <= nf; i++) {
+      f = forder[i]
+      if (!(f in unread) && rawct[f] > 0 && stm[f] == 0) unread[f] = "it mentions CREATE TABLE, but no table statement in it could be read"
+      if (!(f in unread) && stm[f] > seen[f]) unread[f] = "a CREATE TABLE statement in it could not be read"
+      if (f in unread) print "UNREAD\t" f "\t" unread[f]
+    }
     for (i = 1; i <= nt; i++) {
       t = order[i]
       if (dropped[t]) continue
@@ -909,9 +1307,17 @@ sql_analyse() {
       }
       if (t in counting) print "counting-id\t" tfile[t] "\t" tline[t] "\ttable " t " uses a counting sequence (column " counting[t] ") where a random id is expected"
     }
-  }' $(cat "$T/sql.args") > "$T/sql.find" 2>> "$T/stderr" || SQL_OK=0
-  set +f
-  [ "$SQL_OK" -eq 1 ] || SQL_NOTE="the SQL files could not be read"
+  }' > "$T/sql.out" 2>> "$T/stderr" || SQL_OK=0
+  if [ "$SQL_OK" -ne 1 ]; then
+    SQL_NOTE="the SQL files could not be read (the reading step failed)"
+    return 0
+  fi
+  awk -F '\t' '$1 == "UNREAD" { print $2 "\t" $3 }' "$T/sql.out" >> "$T/sql.unread"
+  awk -F '\t' '$1 != "UNREAD"' "$T/sql.out" > "$T/sql.find"
+  SQL_UNREAD=$(wc -l < "$T/sql.unread" | tr -d ' ')
+  if [ "$SQL_UNREAD" -gt 0 ]; then
+    skipped sql-files "$SQL_UNREAD" "SQL files the table checks could not read: $(awk -F '\t' 'NR <= 3 { printf "%s%s (%s)", (NR > 1 ? "; " : ""), $1, $2 } END { if (NR > 3) printf "; and %d more", NR - 3 }' "$T/sql.unread")"
+  fi
 }
 
 sql_check() {
@@ -923,6 +1329,10 @@ sql_check() {
   fi
   awk -F '\t' -v c="$1" '$1 == c { print $2 "\t" $3 "\t" $4 }' "$T/sql.find" >> "$FIND"
   NOTE="read as Postgres SQL; migrations in any other format were not read"
+  if [ "$SQL_UNREAD" -gt 0 ]; then
+    STATUS=partly-checked
+    NOTE="$SQL_UNREAD SQL file(s) could not be read, so tables in them were not checked (see the SKIPPED sql-files line); $NOTE"
+  fi
 }
 
 check_table_no_org() { sql_check table-no-org; }
@@ -955,13 +1365,8 @@ check_scattered_permission() {
 
 check_no_backup_doc() {
   : > "$T/raw.bk"; : > "$T/raw.rs"
-  local rc
-  g grep --no-color -l -I -i -E -e "$RE_BACKUP" -- '*.md' '*.rst' '*.adoc' '*.txt' 'docs/*' ':(exclude)READINESS.md' > "$T/raw.bk" 2>> "$T/stderr"
-  rc=$?
-  [ "$rc" -le 1 ] || SEARCH_FAILED=1
-  g grep --no-color -l -I -i -E -e "$RE_RESTORE" -- '*.md' '*.rst' '*.adoc' '*.txt' 'docs/*' ':(exclude)READINESS.md' > "$T/raw.rs" 2>> "$T/stderr"
-  rc=$?
-  [ "$rc" -le 1 ] || SEARCH_FAILED=1
+  search_files "$T/raw.bk" -i -E -e "$RE_BACKUP" -- '*.md' '*.rst' '*.adoc' '*.txt' 'docs/*' ':(exclude)READINESS.md'
+  search_files "$T/raw.rs" -i -E -e "$RE_RESTORE" -- '*.md' '*.rst' '*.adoc' '*.txt' 'docs/*' ':(exclude)READINESS.md'
   if [ -s "$T/raw.bk" ] && [ -s "$T/raw.rs" ] && grep -q -x -F -f "$T/raw.bk" "$T/raw.rs"; then
     return 0
   fi
@@ -984,7 +1389,10 @@ check_direct_vendor_call() {
 # ---------------------------------------------------------------------------
 
 hint() { # pack, raw git grep file
-  if [ -s "$2" ]; then
+  if [ "$SEARCH_FAILED" -ne 0 ]; then
+    printf 'HINT\t%s\t-\t-\tnot checked: a search command failed\n' "$1"
+    SEARCH_FAILED=0
+  elif [ -s "$2" ]; then
     head -n 3 "$2" | to_tab | mask 0 | awk -v p="$1" '{ print "HINT\t" p "\t" $0 }'
   else
     printf 'HINT\t%s\t-\t-\tno sign found\n' "$1"
@@ -1011,16 +1419,23 @@ hints() {
 # Run
 # ---------------------------------------------------------------------------
 
-printf 'INFO\tscan\tlay-foundations scan.sh %s\n' "$VERSION"
-printf 'INFO\troot\t%s\n' "$ROOT"
-printf 'INFO\ttracked-files\t%s\n' "$(wc -l < "$T/files" | tr -d ' ')"
+print_info
+binary_lists
+if [ "$N_BINARY" -gt 0 ]; then
+  skipped binary-files "$N_BINARY" "binary files (a zero byte near the start); their content was not searched"
+fi
+if [ "$N_HIDDEN" -gt 0 ]; then
+  printf 'INFO\tmarked-binary\t%s text files are marked as binary by the project (.gitattributes); they were searched anyway\n' "$N_HIDDEN"
+fi
+if [ "$N_HIDDEN_ODD" -gt 0 ]; then
+  skipped marked-binary-odd-names "$N_HIDDEN_ODD" "text files marked as binary by the project whose names hold a quote, backslash, tab or newline; their content was not searched"
+fi
 packs_on="core"
 [ "$P_CUSTOMER" -eq 1 ] && packs_on="$packs_on customer-data"
 [ "$P_LOGINS" -eq 1 ] && packs_on="$packs_on logins"
 [ "$P_HOSTED" -eq 1 ] && packs_on="$packs_on hosted"
 [ "$P_PAID" -eq 1 ] && packs_on="$packs_on paid-ai"
 printf 'INFO\tpacks\t%s\n' "$packs_on"
-printf 'INFO\tread-only\tnothing in the project was run or changed\n'
 
 for c in files-present hard-path hard-host secret-file secret-shape env-undocumented outside-import ci-runner overlay private-terms; do
   run_check "$c"
@@ -1039,5 +1454,5 @@ if [ "$P_PAID" -eq 1 ]; then run_check direct-vendor-call; else pack_off direct-
 SEARCH_FAILED=0
 hints
 
-printf 'DONE\t%s\t%s\n' "$TOTAL_FINDINGS" "$NOT_RUN"
+printf 'DONE\t%s\t%s\t%s\n' "$TOTAL_FINDINGS" "$NOT_RUN" "$SKIPPED_LINES"
 exit 0

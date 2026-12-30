@@ -1,4 +1,4 @@
-"""Order routes. PLANTED: role tests written here, and a direct vendor call."""
+"""Order routes."""
 import stripe
 
 from app import permissions

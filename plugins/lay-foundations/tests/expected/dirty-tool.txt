@@ -2,13 +2,13 @@ FINDING	files-present	-	-	no licence file in the repo root
 FINDING	files-present	-	-	no tests folder or test files
 FINDING	files-present	-	-	dependencies are declared but there is no lock file (or fully pinned requirements file)
 CHECK	files-present	ran	3
-FINDING	hard-path	notes/config.py	8	DATA_DIR = "/home/4dev/notes-data"
-FINDING	hard-path	notes/config.py	9	MAC_DIR = "/Users/sam/Library/notes"
-FINDING	hard-path	notes/config.py	10	ADMIN_DIR = "/root/.notes"
-FINDING	hard-path	notes/config.py	11	CONVERT_TOOL = "/opt/7tools/bin/convert"
-FINDING	hard-path	notes/config.py	12	INBOX = "/srv/2share/inbox"
-FINDING	hard-path	notes/config.py	13	WINDOWS_DIR = r"C:\Users\sam\notes"
-FINDING	hard-path	notes/config.py	14	ARCHIVE_DIR = "D:/notes/archive"
+FINDING	hard-path	notes/config.py	6	DATA_DIR = "/home/4dev/notes-data"
+FINDING	hard-path	notes/config.py	7	MAC_DIR = "/Users/sam/Library/notes"
+FINDING	hard-path	notes/config.py	8	ADMIN_DIR = "/root/.notes"
+FINDING	hard-path	notes/config.py	9	CONVERT_TOOL = "/opt/7tools/bin/convert"
+FINDING	hard-path	notes/config.py	10	INBOX = "/srv/2share/inbox"
+FINDING	hard-path	notes/config.py	11	WINDOWS_DIR = r"C:\Users\sam\notes"
+FINDING	hard-path	notes/config.py	12	ARCHIVE_DIR = "D:/notes/archive"
 FINDING	hard-path	notes/config.py	30	OLD_DIR = "/Users/sam/old"; db_password = "no****"
 FINDING	hard-path	notes/config.py	33	KEY_HELP = "/Users/sam/keys"; api_key = "<paste-key-here>"
 FINDING	hard-path	notes/config.py	34	VAULT_DIR = "/Users/sam/vault"; token = "{{ vault_token }}"
@@ -18,19 +18,28 @@ FINDING	hard-path	notes/generated_shapes.py	13	(text written at test time, not c
 FINDING	hard-path	notes/generated_shapes.py	14	(text written at test time, not compared)
 CHECK	hard-path	ran	14
 FINDING	hard-host	compose.yml	7	host: files.acme-internal.io
-FINDING	hard-host	notes/config.py	17	API_URL = "https://notes.acme-internal.io/v1"
-FINDING	hard-host	notes/config.py	18	SYNC_ADDRESS = "10.20.30.40"
-FINDING	hard-host	notes/config.py	19	db_host = "db.acme-internal.io"
+FINDING	hard-host	notes/config.py	15	API_URL = "https://notes.acme-internal.io/v1"
+FINDING	hard-host	notes/config.py	16	SYNC_ADDRESS = "10.20.30.40"
+FINDING	hard-host	notes/config.py	17	HEALTH_URL = "http://10.20.30.41:8080/health"
+FINDING	hard-host	notes/config.py	18	MIRROR_URL = "https://mirror.[private word]-internal.io/notes"
+FINDING	hard-host	notes/config.py	19	PEOPLE_URL = "https://people.acme-internal.io:8443/staff/sam@acme"
+FINDING	hard-host	notes/config.py	20	db_host = "db.acme-internal.io"
 FINDING	hard-host	notes/config.py	31	LOGIN_URL = "https://notes.acme-internal.io/login?token=${SYNC_TOKEN_2}"
 FINDING	hard-host	notes/config.py	32	LOGIN_URL_SHORT = "https://notes.acme-internal.io/login?token=$SYNC_TOKEN_2"
-CHECK	hard-host	ran	6
+FINDING	hard-host	scripts/sync.sh	4	curl -s -H "Authorization: Bearer ****" https://sync.acme-internal.io/v1/push
+FINDING	hard-host	scripts/sync.sh	5	curl -s -X POST https://hooks.acme-internal.io/****
+FINDING	hard-host	scripts/sync.sh	6	curl -s "https://sync.acme-internal.io/v1/list?key=****&page=2"
+FINDING	hard-host	scripts/sync.sh	7	export ERRORS_DSN=https://no****@errors.acme-internal.io/42
+FINDING	hard-host	scripts/sync.sh	8	PGPASSWORD=no**** pg_dump "postgres://notes@db.acme-internal.io/notes"
+FINDING	hard-host	scripts/sync.sh	10	curl -s -H "Authorization: Basic authentication" "https://sync.acme-internal.io/v1/help?key=<your-key>&page=3"
+CHECK	hard-host	ran	15
 FINDING	secret-file	.env	-	tracked file that usually holds secrets (contents not shown)
 FINDING	secret-file	keys/deploy.pem	-	tracked file that usually holds secrets (contents not shown)
 CHECK	secret-file	ran	2
 FINDING	secret-shape	.env	3	secret-like setting with a literal value: NOTES_TOKEN=no****
 FINDING	secret-shape	.env	4	secret-like setting with a literal value: SYNC_PASSWORD=no****
-FINDING	secret-shape	notes/config.py	22	secret-like name with a literal value: API_TOKEN = "no****"
-FINDING	secret-shape	notes/config.py	23	password inside a URL: DATABASE_URL = "postgres://notes:****@db/notes"
+FINDING	secret-shape	notes/config.py	23	secret-like name with a literal value: API_TOKEN = "no****"
+FINDING	secret-shape	notes/config.py	24	password inside a URL: DATABASE_URL = "postgres://notes:****@db/notes"
 FINDING	secret-shape	notes/config.py	27	secret-like name with a literal value: ADMIN_PASSWORD = "no****"
 FINDING	secret-shape	notes/config.py	28	secret-like name with a literal value: SYNC_PASSWORD = "$n****"
 FINDING	secret-shape	notes/config.py	29	password inside a URL: CACHE_URL = "redis://:****@cache/0"
@@ -44,7 +53,8 @@ FINDING	secret-shape	notes/generated_shapes.py	7	(text written at test time, not
 FINDING	secret-shape	notes/generated_shapes.py	8	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	9	(text written at test time, not compared)
 FINDING	secret-shape	notes/generated_shapes.py	10	(text written at test time, not compared)
-CHECK	secret-shape	ran	17
+FINDING	secret-shape	scripts/sync.sh	9	password inside a URL: pg_dump "postgres://notes:****@db.acme-internal.io/notes"
+CHECK	secret-shape	ran	18
 FINDING	env-undocumented	contrib/export.go	10	EXPORT_ROOT is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/export.go	11	EXPORT_MODE is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/report.rb	2	REPORT_TO is read here (1 place) but is not in the example env file
@@ -52,16 +62,16 @@ FINDING	env-undocumented	contrib/report.rb	3	REPORT_FROM is read here (1 place) 
 FINDING	env-undocumented	contrib/sync.js	2	SYNC_SECRET is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/sync.js	3	SYNC_MODE is read here (1 place) but is not in the example env file
 FINDING	env-undocumented	contrib/sync.js	4	VITE_SYNC_URL is read here (1 place) but is not in the example env file
-FINDING	env-undocumented	notes/cli.py	17	NOTES_REGION is read here (1 place) but is not in the example env file
-FINDING	env-undocumented	notes/cli.py	18	NOTES_DEBUG is read here (1 place) but is not in the example env file
-FINDING	env-undocumented	notes/cli.py	19	NOTES_PROXY is read here (2 places) but is not in the example env file
+FINDING	env-undocumented	notes/cli.py	16	NOTES_REGION is read here (1 place) but is not in the example env file
+FINDING	env-undocumented	notes/cli.py	17	NOTES_DEBUG is read here (1 place) but is not in the example env file
+FINDING	env-undocumented	notes/cli.py	18	NOTES_PROXY is read here (2 places) but is not in the example env file
 FINDING	env-undocumented	compose.yml	5	SYNC_LISTEN_PORT is read here (1 place) but is not in the example env file
-FINDING	env-undocumented	scripts/run.sh	6	BACKUP_DIR is read here (1 place) but is not in the example env file
-FINDING	env-undocumented	scripts/run.sh	7	BACKUP_KEY is read here (1 place) but is not in the example env file
+FINDING	env-undocumented	scripts/run.sh	5	BACKUP_DIR is read here (1 place) but is not in the example env file
+FINDING	env-undocumented	scripts/run.sh	6	BACKUP_KEY is read here (1 place) but is not in the example env file
 CHECK	env-undocumented	ran	13
 FINDING	outside-import	shared-notes	-	symlink to an absolute path: /Users/sam/shared-notes
 FINDING	outside-import	vendor-lib	-	symlink that climbs out of the repo: ../shared-lib
-FINDING	outside-import	docs/guide.md	3	PLANTED: this link climbs out of the project: [team wiki](../../team-wiki/notes.md).
+FINDING	outside-import	docs/guide.md	3	More background is on the [team wiki](../../team-wiki/notes.md).
 FINDING	outside-import	notes/cli.py	6	sys.path.insert(0, "../../shared-lib")
 CHECK	outside-import	ran	4
 FINDING	ci-runner	.github/workflows/ci.yml	5	job "test" runs only on a self-hosted runner: [self-hosted, linux]
@@ -71,11 +81,12 @@ FINDING	ci-runner	.github/workflows	-	no job on a standard hosted runner starts 
 CHECK	ci-runner	ran	4
 FINDING	overlay	.overlay/notes.md	-	a file inside .overlay/ is tracked by git
 FINDING	overlay	.gitignore	-	.overlay/ is not listed in .gitignore (matters once private notes are kept there)
-FINDING	overlay	scripts/run.sh	5	. .overlay/local.sh
+FINDING	overlay	scripts/run.sh	4	. .overlay/local.sh
 CHECK	overlay	ran	3
 FINDING	private-terms	.private-terms	-	the private word list itself is tracked by git
-FINDING	private-terms	README.md	22	private word 1 (zo***, 10 characters) appears on this line
-CHECK	private-terms	ran	2
+FINDING	private-terms	README.md	20	private word 1 (zo***, 10 characters) appears on this line
+FINDING	private-terms	notes/config.py	18	private word 1 (zo***, 10 characters) appears on this line
+CHECK	private-terms	ran	3
 CHECK	table-no-org	off	0
 CHECK	no-row-security	off	0
 CHECK	unique-no-org	off	0

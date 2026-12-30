@@ -26,6 +26,12 @@
 #      part of data-app) where the same check must stay silent;
 #   2. every pattern in scan.sh has at least one line that must match and one
 #      that must not.
+# What is planted where is written down in tests/FIXTURES.md, never inside a
+# fixture: a fixture reads like a real project.
+#
+# The failure paths are tested with fake tools (a fake git, awk or
+# detect-secrets placed first on PATH), written at test time into the temp
+# folder.
 #
 # Needs: bash 3.2+, git, and the standard tools the scan itself uses, plus
 # cp, find, cksum, diff and cut.
@@ -79,7 +85,7 @@ repo() {
 # too, which also pins down how values are masked.
 summary() {
   awk -F '\t' '
-    $1 == "CHECK" { print $1 "\t" $2 "\t" $3 "\t" $4 }
+    $1 == "CHECK" || $1 == "SKIPPED" { print $1 "\t" $2 "\t" $3 "\t" $4 }
     $1 == "FINDING" || $1 == "HINT" {
       if ($3 == "notes/generated_shapes.py") print $1 "\t" $2 "\t" $3 "\t" $4 "\t(text written at test time, not compared)"
       else print $0
@@ -203,7 +209,8 @@ run_case dirty-tool dirty none
 leak=0
 # shellcheck disable=SC2016
 for s in "notreal-invented-token-000111" "notrealpw123" "notreal0invented0value0001" "$FAKE_AWS" "$L36" "zorbleflux" \
-  'notreal(invented)pw77' '$notreal_invented_88' 'notrealcachepw9' 'notreal(old)pw55' 'notrealpw_ends_paren_7('; do
+  'notreal(invented)pw77' '$notreal_invented_88' 'notrealcachepw9' 'notreal(old)pw55' 'notrealpw_ends_paren_7(' \
+  'notrealbearervalue12345' 'notrealhookvalue9' 'notrealquerykey88' 'notrealdsnkeyvalue77' 'notrealpgpassword' 'notreal@pw:9/x' 'pw:9/x'; do
   if grep -q -F -- "$s" "$WORK/dirty-tool.out" 2>/dev/null; then
     leak=1
     printf '      printed in full: a value starting %s\n' "$(printf '%s' "$s" | cut -c 1-4)"
@@ -211,7 +218,10 @@ for s in "notreal-invented-token-000111" "notrealpw123" "notreal0invented0value0
 done
 # Placeholders and function calls hold no secret and must stay readable.
 # shellcheck disable=SC2016
-for s in 'token=${SYNC_TOKEN_2}' 'token=$SYNC_TOKEN_2' 'api_key = "<paste-key-here>"' 'token = "{{ vault_token }}"' 'password = load_password2('; do
+for s in 'token=${SYNC_TOKEN_2}' 'token=$SYNC_TOKEN_2' 'api_key = "<paste-key-here>"' 'token = "{{ vault_token }}"' 'password = load_password2(' \
+  'Basic authentication' 'key=<your-key>&page=3' 'https://hooks.acme-internal.io/****' 'Bearer ****' 'key=****&page=2' \
+  'https://no****@errors.acme-internal.io/42' 'PGPASSWORD=no****' 'postgres://notes:****@db.acme-internal.io/notes' \
+  'https://mirror.[private word]-internal.io/notes' 'https://people.acme-internal.io:8443/staff/sam@acme'; do
   if ! grep -q -F -- "$s" "$WORK/dirty-tool.out" 2>/dev/null; then
     leak=1
     printf '      hidden, but it should be readable: %s\n' "$s"
@@ -230,7 +240,9 @@ run_case data-app data all
 
 # The correct part alone: remove the files that carry the planted defects.
 copy data-app data-good
-rm -r "$WORK/data-good/migrations/002_orders.sql" "$WORK/data-good/app/routes" \
+rm -r "$WORK/data-good/migrations/002_orders.sql" "$WORK/data-good/migrations/003_shipping.sql" \
+  "$WORK/data-good/migrations/004_returns.sql" "$WORK/data-good/migrations/005_tags.sql" \
+  "$WORK/data-good/migrations/006_couriers.sql" "$WORK/data-good/migrations/007_depots.sql" "$WORK/data-good/app/routes" \
   "$WORK/data-good/app/web" "$WORK/data-good/scripts/reset-db.sh" "$WORK/data-good/compose.dev.yml"
 printf '# Operations\n\nBackup: the host takes a nightly dump.\nRestore: load the dump with the owner role, then run the migrations.\n' \
   > "$WORK/data-good/docs/operations.md"
@@ -347,6 +359,348 @@ if diff "$WORK/names.before" "$WORK/names.after" > /dev/null && [ -z "$(ls -A "$
   ok "odd file names: nothing was written in the project or in the folder the scan was run from"
 else
   bad "odd file names: the scan wrote a file outside its temp folder"
+fi
+
+# --- names with a quote, a backslash, a tab or a newline ------------------------
+mkdir "$WORK/names-quote"
+printf 'CREATE TABLE notes_q (id uuid PRIMARY KEY);\n' > "$WORK/names-quote/a\"b.sql"
+printf 'CREATE TABLE notes_r (id uuid PRIMARY KEY);\n' > "$WORK/names-quote/c\\d.sql"
+printf 'x\n' > "$WORK/names-quote/de\"ploy.pem"
+printf 'DATA = "/Users/sam/quoted"\n' > "$WORK/names-quote/e\"f.py"
+printf 'DATA = "/Users/sam/hidden"\n' > "$WORK/names-quote/$(printf 'new\nline.py')"
+printf '# names\n' > "$WORK/names-quote/README.md"
+repo names-quote
+bash "$SCAN" "$WORK/names-quote" --packs customer-data --secret-scanner builtin < /dev/null > "$WORK/names-quote.out" 2> /dev/null
+rc=$?
+if [ "$rc" -eq 0 ] && grep -q "^FINDING	table-no-org	a\"b.sql	1	" "$WORK/names-quote.out" \
+  && grep -q "^FINDING	table-no-org	c\\\\d.sql	1	" "$WORK/names-quote.out" \
+  && grep -q "^FINDING	secret-file	de\"ploy.pem	" "$WORK/names-quote.out" \
+  && grep -q "^FINDING	hard-path	e\"f.py	1	" "$WORK/names-quote.out"; then
+  ok "odd file names: files with a quote or a backslash in the name are read"
+else
+  bad "odd file names: a file with a quote or backslash in its name was not read (exit status $rc)"
+fi
+if grep -q "^SKIPPED	odd-file-names	1	" "$WORK/names-quote.out"; then
+  ok "odd file names: a name with a newline is reported as not scanned"
+else
+  bad "odd file names: expected a SKIPPED odd-file-names line for the name with a newline"
+fi
+
+# --- SQL the reader cannot follow is reported, never passed over ----------------
+mkdir -p "$WORK/sqlback/migrations"
+printf 'CREATE TABLE things (id uuid PRIMARY KEY, org_id uuid NOT NULL);\nALTER TABLE things ENABLE ROW LEVEL SECURITY;\nALTER TABLE things FORCE ROW LEVEL SECURITY;\n' \
+  > "$WORK/sqlback/migrations/001_ok.sql"
+printf "DO \$\$ BEGIN EXECUTE 'CREATE TABLE made_in_code (id serial)'; END \$\$;\n" > "$WORK/sqlback/migrations/002_in_code.sql"
+printf 'CREATE TABLE IF NOT EXISTS\nSELECT 1 INTO TEMP x; create  table' > "$WORK/sqlback/migrations/003_broken.sql"
+{
+  printf 'CREATE TABLE wide (id uuid PRIMARY KEY'
+  i=0
+  while [ "$i" -lt 12000 ]; do i=$((i + 1)); printf ', column_number_%s text' "$i"; done
+  printf ');\n'
+} > "$WORK/sqlback/migrations/004_long_statement.sql"
+{
+  printf 'CREATE TABLE big_load (id uuid PRIMARY KEY);\n'
+  awk 'BEGIN { for (i = 0; i < 125001; i++) print "INSERT INTO big_load VALUES (gen_random_uuid()); -- padding padding padding padding padding" }'
+} > "$WORK/sqlback/migrations/005_too_large.sql"
+printf '# sql\n' > "$WORK/sqlback/README.md"
+repo sqlback
+bash "$SCAN" "$WORK/sqlback" --packs customer-data --secret-scanner builtin > "$WORK/sqlback.out" 2> /dev/null
+if grep -q "^CHECK	table-no-org	partly-checked	" "$WORK/sqlback.out" && grep -q "^SKIPPED	sql-files	4	" "$WORK/sqlback.out" \
+  && grep -q "^CHECK	no-row-security	partly-checked	" "$WORK/sqlback.out"; then
+  ok "SQL backstop: four files the reader cannot follow are reported, and the table checks say partly-checked"
+else
+  bad "SQL backstop: expected partly-checked and SKIPPED sql-files 4"
+  grep -E "^(SKIPPED|CHECK	table-no-org)" "$WORK/sqlback.out" | sed 's/^/      /'
+fi
+for f in 002_in_code 003_broken 004_long_statement 005_too_large; do
+  if awk -F '\t' '$1 == "SKIPPED" && $2 == "sql-files"' "$WORK/sqlback.out" | grep -q "$f" \
+    || { [ "$f" = "004_long_statement" ] && grep -q "^SKIPPED	sql-files	.*and 1 more" "$WORK/sqlback.out"; }; then :; else
+    bad "SQL backstop: $f.sql is not named in the SKIPPED line"
+  fi
+done
+if grep -q "^FINDING	table-no-org	.*table select " "$WORK/sqlback.out"; then
+  bad "SQL backstop: a broken statement was reported as a table"
+else
+  ok "SQL backstop: a broken statement is not reported as a table"
+fi
+
+# --- a project's .gitattributes cannot hide text from the scan -----------------
+mkdir "$WORK/attrs"
+printf '*.py -diff\nconf.txt binary\n*.dat binary\n' > "$WORK/attrs/.gitattributes"
+printf 'DIR = "/Users/sam/data"\n' > "$WORK/attrs/a.py"
+printf 'dir=/Users/sam/other\n' > "$WORK/attrs/conf.txt"
+printf 'x\000y /Users/sam/bin\n' > "$WORK/attrs/real.bin"
+printf 'x\000y /Users/sam/bin2\n' > "$WORK/attrs/marked.dat"
+printf 'Backups run nightly. To restore, load the latest dump.\n' > "$WORK/attrs/ops.txt"
+printf 'ops.txt -diff\n' >> "$WORK/attrs/.gitattributes"
+printf '# attrs\n' > "$WORK/attrs/README.md"
+repo attrs
+bash "$SCAN" "$WORK/attrs" --packs hosted --secret-scanner builtin > "$WORK/attrs.out" 2> /dev/null
+if grep -q "^FINDING	hard-path	a.py	1	" "$WORK/attrs.out" && grep -q "^FINDING	hard-path	conf.txt	1	" "$WORK/attrs.out" \
+  && grep -q "^CHECK	hard-path	ran	2	" "$WORK/attrs.out" && grep -q "^CHECK	no-backup-doc	ran	0	" "$WORK/attrs.out"; then
+  ok "attributes: text files marked as binary by the project are searched anyway"
+else
+  bad "attributes: a text file marked as binary by .gitattributes was not searched"
+fi
+if grep -q "^SKIPPED	binary-files	2	" "$WORK/attrs.out"; then
+  ok "attributes: files that really are binary are counted and reported"
+else
+  bad "attributes: expected SKIPPED binary-files 2"
+fi
+
+# --- nothing tracked, and files git does not track ------------------------------
+mkdir "$WORK/untracked"
+(cd "$WORK/untracked" && git -c init.defaultBranch=main init -q .)
+printf 'DIR = "/Users/sam/data"\n' > "$WORK/untracked/a.py"
+bash "$SCAN" "$WORK/untracked" --secret-scanner builtin > "$WORK/untracked.out" 2> /dev/null
+rc=$?
+if [ "$rc" -eq 2 ] && grep -q "^ERROR	nothing to check" "$WORK/untracked.out" && ! grep -q "^DONE" "$WORK/untracked.out" \
+  && ! grep -q "^CHECK" "$WORK/untracked.out" && grep -q "^SKIPPED	untracked-files	1	" "$WORK/untracked.out"; then
+  ok "nothing tracked: exit status 2 and 'nothing to check', not a clean report"
+else
+  bad "nothing tracked: exit status $rc; expected 2, an ERROR line, no CHECK and no DONE line"
+fi
+copy clean-tool untracked2
+repo untracked2
+printf 'DIR = "/Users/sam/data"\n' > "$WORK/untracked2/new_one.py"
+printf 'x\n' > "$WORK/untracked2/new_two.txt"
+printf 'x\n' > "$WORK/untracked2/notes.txt"
+bash "$SCAN" "$WORK/untracked2" --secret-scanner builtin > "$WORK/untracked2.out" 2> /dev/null
+if grep -q "^SKIPPED	untracked-files	2	" "$WORK/untracked2.out" && tail -n 1 "$WORK/untracked2.out" | grep -q "^DONE	0	[0-9]*	1$"; then
+  ok "untracked files: counted and reported as not scanned (ignored files are left out)"
+else
+  bad "untracked files: expected SKIPPED untracked-files 2 and a DONE line that counts it"
+fi
+# a tracked file flagged skip-worktree is passed over by git grep: say so
+copy clean-tool sparse
+printf 'DIR = "/Users/sam/data"\n' > "$WORK/sparse/notes/local_paths.py"
+repo sparse
+(cd "$WORK/sparse" && git update-index --skip-worktree notes/local_paths.py)
+bash "$SCAN" "$WORK/sparse" --secret-scanner builtin > "$WORK/sparse.out" 2> /dev/null
+if grep -q "^SKIPPED	sparse-files	1	" "$WORK/sparse.out" || grep -q "^FINDING	hard-path	notes/local_paths.py" "$WORK/sparse.out"; then
+  ok "skip-worktree: a file git was told to leave out is reported as not searched"
+else
+  bad "skip-worktree: a flagged file was passed over without a word"
+fi
+if tail -n 1 "$WORK/clean-tool.out" | grep -q "^DONE	0	" && tail -n 1 "$WORK/dirty-tool.out" | grep -q "^DONE	[1-9]"; then
+  ok "last line: a finished scan ends with a DONE line"
+else
+  bad "last line: a finished scan must end with a DONE line"
+fi
+bash "$SCAN" "$WORK/untracked2" --info > "$WORK/info.out" 2> /dev/null
+if grep -q "^INFO	branch	" "$WORK/info.out" && grep -q "^INFO	tracked-files	" "$WORK/info.out" \
+  && grep -q "^SKIPPED	untracked-files	2	" "$WORK/info.out" && ! grep -q "^CHECK" "$WORK/info.out"; then
+  ok "--info: prints the project facts and runs no check"
+else
+  bad "--info: expected INFO and SKIPPED lines and no CHECK line"
+fi
+
+# --- the private word list in .overlay/ -----------------------------------------
+copy clean-tool terms-overlay
+mkdir -p "$WORK/terms-overlay/.overlay"
+printf 'zorbleflux\r\n\r\nqx-never-used\n' > "$WORK/terms-overlay/.overlay/.private-terms"
+printf 'First written for the Zorbleflux team.\n' >> "$WORK/terms-overlay/README.md"
+repo terms-overlay
+bash "$SCAN" "$WORK/terms-overlay" --secret-scanner builtin > "$WORK/terms-overlay.out" 2> /dev/null
+if grep -q "^FINDING	private-terms	README.md	[0-9]*	private word 1 (zo\*\*\*, 10 characters)" "$WORK/terms-overlay.out" \
+  && grep -q "^CHECK	private-terms	ran	1	1	private words read from .overlay/.private-terms: 2;" "$WORK/terms-overlay.out" \
+  && ! grep -q -i "zorbleflux" "$WORK/terms-overlay.out"; then
+  ok "private words: the list in .overlay/ is used, and the word is not printed"
+else
+  bad "private words: the list in .overlay/.private-terms was not used, or a word was printed"
+fi
+
+# --- commands in the project's own git config must not run ----------------------
+copy clean-tool gitcfg
+mkdir "$WORK/marks" "$WORK/hooks"
+for m in fsmonitor clean smudge textconv pager ssh hook; do
+  # the filters and the pager must pass their input on; the others read none
+  # shellcheck disable=SC2016  # the $1 is for the marker script, not for this one
+  case "$m" in clean|smudge|pager) pass_on='cat' ;; textconv) pass_on='cat "$1"' ;; *) pass_on=':' ;; esac
+  printf '#!/bin/sh\n: > "%s/marks/%s"\n%s\nexit 0\n' "$WORK" "$m" "$pass_on" > "$WORK/m-$m.sh"
+  chmod +x "$WORK/m-$m.sh"
+done
+cp "$WORK/m-hook.sh" "$WORK/hooks/post-index-change"
+printf '*.py filter=mark diff=mark\n' > "$WORK/gitcfg/.gitattributes"
+repo gitcfg
+(
+  cd "$WORK/gitcfg" || exit 1
+  git config core.fsmonitor "$WORK/m-fsmonitor.sh"
+  git config filter.mark.clean "$WORK/m-clean.sh"
+  git config filter.mark.smudge "$WORK/m-smudge.sh"
+  git config diff.mark.textconv "$WORK/m-textconv.sh"
+  git config core.pager "$WORK/m-pager.sh"
+  git config core.sshCommand "$WORK/m-ssh.sh"
+  git config core.hooksPath "$WORK/hooks"
+  printf '\n# changed after it was added\n' >> notes/cli.py
+  # same size, another time stamp: git has to read the file to compare it,
+  # which is when it runs the clean filter
+  touch -t 200001010000 notes/config.py
+  git status < /dev/null > /dev/null 2>&1
+)
+if [ -f "$WORK/marks/clean" ] && [ -f "$WORK/marks/fsmonitor" ]; then
+  rm -f "$WORK/marks"/*
+  printf '\n# changed again\n' >> "$WORK/gitcfg/notes/cli.py"
+  touch -t 200101010000 "$WORK/gitcfg/notes/config.py"
+  bash "$SCAN" "$WORK/gitcfg" --packs all --secret-scanner builtin > "$WORK/gitcfg.out" 2> /dev/null
+  rc=$?
+  ran1=$(ls -A "$WORK/marks")
+  bash "$SCAN" "$WORK/gitcfg" --info > "$WORK/gitcfg-info.out" 2> /dev/null
+  ran2=$(ls -A "$WORK/marks")
+  if [ "$rc" -eq 0 ] && [ -z "$ran1" ] && [ -z "$ran2" ] && grep -q "^INFO	changed-files	[1-9]" "$WORK/gitcfg-info.out"; then
+    ok "git config: no command from the project's own git config ran (full scan and --info)"
+  else
+    bad "git config: a command from the project's git config ran: $(printf '%s %s' "$ran1" "$ran2" | tr '\n' ' ')"
+  fi
+else
+  bad "git config: test setup is wrong, plain git did not run the fsmonitor and filter marker commands"
+fi
+# a GIT_DIR left in the environment must not send the scan to another repo
+GIT_DIR="$WORK/dirty/.git" bash "$SCAN" "$WORK/clean" --secret-scanner builtin > "$WORK/gitdir.out" 2> /dev/null
+if grep -q "^INFO	root	$WORK/clean\$" "$WORK/gitdir.out" && [ "$(count '^FINDING' "$WORK/gitdir.out")" = "0" ]; then
+  ok "git config: a GIT_DIR in the environment does not redirect the scan"
+else
+  bad "git config: with GIT_DIR set, the scan read another repo"
+fi
+(cd "$WORK/gitcfg" && git config core.worktree "$WORK/clean")
+bash "$SCAN" "$WORK/gitcfg" --secret-scanner builtin > "$WORK/gitcfg-wt.out" 2> /dev/null
+rc=$?
+if [ "$rc" -eq 2 ] && ! grep -q "^DONE" "$WORK/gitcfg-wt.out"; then
+  ok "git config: a repo that points its work tree elsewhere is refused"
+else
+  bad "git config: expected exit status 2 for a repo with core.worktree set, got $rc"
+fi
+
+# --- failure paths, with fake tools first on PATH -------------------------------
+REAL_GIT=$(command -v git)
+REAL_AWK=$(command -v awk)
+export REAL_GIT REAL_AWK
+mkdir "$WORK/fake-grep" "$WORK/fake-list" "$WORK/fake-kill" "$WORK/fake-awk" "$WORK/fake-ds" "$WORK/fake-ds-fail"
+# a git whose content searches fail
+cat > "$WORK/fake-grep/git" <<'FAKE'
+#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "grep" ]; then
+    case " $* " in *" -l "*) ;; *) echo "fatal: made to fail by the test" >&2; exit 128 ;; esac
+  fi
+done
+exec "$REAL_GIT" "$@"
+FAKE
+# a git whose file-listing searches fail
+cat > "$WORK/fake-list/git" <<'FAKE'
+#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "grep" ]; then
+    case " $* " in *" -l -z "*) echo "fatal: made to fail by the test" >&2; exit 128 ;; esac
+  fi
+done
+exec "$REAL_GIT" "$@"
+FAKE
+# a git that stops the scan part way through
+cat > "$WORK/fake-kill/git" <<'FAKE'
+#!/bin/sh
+case " $* " in *" -e /Users/"*|*"Users"*)
+  for a in "$@"; do
+    if [ "$a" = "grep" ]; then kill -TERM "$PPID"; sleep 1; fi
+  done ;;
+esac
+exec "$REAL_GIT" "$@"
+FAKE
+# an awk that fails on the SQL reading step only
+cat > "$WORK/fake-awk/awk" <<'FAKE'
+#!/bin/sh
+for a in "$@"; do
+  case "$a" in *"function hasorgcol"*) cat > /dev/null; echo "awk: made to fail by the test" >&2; exit 2 ;; esac
+done
+exec "$REAL_AWK" "$@"
+FAKE
+# a detect-secrets that reports one finding and records how it was called
+cat > "$WORK/fake-ds/detect-secrets" <<'FAKE'
+#!/bin/sh
+printf '%s\n' "$*" >> "$DS_ARGS_FILE"
+cat <<'JSON'
+{
+  "version": "0.0.0",
+  "results": {
+    "notes/cli.py": [
+      {
+        "type": "Made Up Kind",
+        "filename": "notes/cli.py",
+        "hashed_secret": "0000",
+        "is_verified": false,
+        "line_number": 7
+      }
+    ]
+  }
+}
+JSON
+FAKE
+printf '#!/bin/sh\necho "made to fail by the test" >&2\nexit 1\n' > "$WORK/fake-ds-fail/detect-secrets"
+chmod +x "$WORK"/fake-*/*
+
+PATH="$WORK/fake-grep:$PATH" bash "$SCAN" "$WORK/dirty" --packs all --secret-scanner builtin > "$WORK/fake-grep.out" 2> /dev/null
+rc=$?
+n=0
+for c in hard-path hard-host secret-shape env-undocumented outside-import overlay private-terms superuser-login scattered-permission direct-vendor-call; do
+  grep -q "^CHECK	$c	not-checked	0	0	.*a search command failed" "$WORK/fake-grep.out" && n=$((n + 1))
+done
+if [ "$rc" -eq 0 ] && [ "$n" -eq 10 ] && ! grep -q "^FINDING	hard-" "$WORK/fake-grep.out" \
+  && grep -q "^HINT	logins	-	-	not checked: a search command failed" "$WORK/fake-grep.out"; then
+  ok "failing search: every check that searches file contents says not-checked"
+else
+  bad "failing search: expected 10 checks to say not-checked, got $n (exit status $rc)"
+fi
+PATH="$WORK/fake-list:$PATH" bash "$SCAN" "$WORK/dirty" --packs all --secret-scanner builtin > "$WORK/fake-list.out" 2> /dev/null
+if grep -q "^CHECK	hard-path	not-checked	" "$WORK/fake-list.out" && grep -q "^CHECK	no-backup-doc	not-checked	" "$WORK/fake-list.out"; then
+  ok "failing file listing: the content checks say not-checked"
+else
+  bad "failing file listing: expected hard-path and no-backup-doc to say not-checked"
+fi
+PATH="$WORK/fake-kill:$PATH" bash "$SCAN" "$WORK/dirty" --secret-scanner builtin > "$WORK/fake-kill.out" 2> /dev/null
+rc=$?
+if [ "$rc" -eq 2 ] && grep -q "^ERROR	the scan was interrupted" "$WORK/fake-kill.out" && ! grep -q "^DONE" "$WORK/fake-kill.out"; then
+  ok "interrupted scan: exit status 2, an ERROR line and no DONE line"
+else
+  bad "interrupted scan: exit status $rc; expected 2, an ERROR line and no DONE line"
+fi
+PATH="$WORK/fake-awk:$PATH" bash "$SCAN" "$WORK/data" --packs all --secret-scanner builtin > "$WORK/fake-awk.out" 2> /dev/null
+n=0
+for c in table-no-org no-row-security unique-no-org counting-id; do
+  grep -q "^CHECK	$c	not-checked	0	0	the SQL files could not be read" "$WORK/fake-awk.out" && n=$((n + 1))
+done
+if [ "$n" -eq 4 ] && grep -q "^CHECK	superuser-login	ran	" "$WORK/fake-awk.out"; then
+  ok "failing SQL reading step: the four table checks say not-checked"
+else
+  bad "failing SQL reading step: expected the four table checks to say not-checked, got $n"
+fi
+DS_ARGS_FILE="$WORK/ds.args"
+export DS_ARGS_FILE
+: > "$DS_ARGS_FILE"
+PATH="$WORK/fake-ds:$PATH" bash "$SCAN" "$WORK/clean" --secret-scanner auto > "$WORK/fake-ds.out" 2> /dev/null
+if grep -q "^FINDING	secret-shape	notes/cli.py	7	Made Up Kind (found by detect-secrets, value not shown)" "$WORK/fake-ds.out" \
+  && grep -q "^INFO	secret-scanner	detect-secrets, plus the built-in list" "$WORK/fake-ds.out"; then
+  ok "detect-secrets: its findings are reported and the output names it"
+else
+  bad "detect-secrets: the finding from the (fake) scanner is missing"
+fi
+if [ "$(cat "$DS_ARGS_FILE")" = "scan --no-verify" ]; then
+  ok "detect-secrets: called with --no-verify, so no found secret is sent anywhere"
+else
+  bad "detect-secrets: expected the arguments 'scan --no-verify', got '$(cat "$DS_ARGS_FILE")'"
+fi
+: > "$DS_ARGS_FILE"
+PATH="$WORK/fake-ds:$PATH" bash "$SCAN" "$WORK/clean" --secret-scanner builtin > /dev/null 2>&1
+if [ ! -s "$DS_ARGS_FILE" ]; then
+  ok "detect-secrets: not called when the built-in list is asked for"
+else
+  bad "detect-secrets: called although --secret-scanner builtin was given"
+fi
+PATH="$WORK/fake-ds-fail:$PATH" bash "$SCAN" "$WORK/dirty" --secret-scanner auto > "$WORK/fake-ds-fail.out" 2> /dev/null
+if grep -q "^CHECK	secret-shape	ran	[1-9][0-9]*	[0-9]*	detect-secrets is installed but did not run cleanly; used the built-in list" "$WORK/fake-ds-fail.out" \
+  && grep -q "^INFO	secret-scanner	built-in list" "$WORK/fake-ds-fail.out"; then
+  ok "detect-secrets failing: the scan says so and falls back to the built-in list"
+else
+  bad "detect-secrets failing: expected a note that it did not run cleanly, and built-in findings"
 fi
 
 # --- 8. when the scan cannot run, it says so with exit status 2 ---------------

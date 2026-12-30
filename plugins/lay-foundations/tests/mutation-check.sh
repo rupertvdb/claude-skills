@@ -67,16 +67,63 @@ table checks: no column counts as the organisation|s/function isorg(c) { return 
 table checks: every column counts as the organisation|s/function isorg(c) { return (.*$/function isorg(c) { return 1 }/
 table checks: dropped tables are still reported|s/^      if (dropped\[t\]) continue$//
 count checks: one file is enough to report|s/^    if (n < 2) exit$/    if (n < 1) exit/
-masking: a URL password with no user name is not hidden|s#^    while (match(t, /:.*$#    while (match(t, /:\\/\\/[^\\/ \\t:@]+:[^\\/ \\t:@]+@/)) {#
+masking: a URL password with no user name is not hidden|s#^        if (c) rest = #        if (c > 1) rest = #
 masking: any value starting with $ < { or holding ( is shown|s#^      if (placeholder(v, q != "")) hide = 0$#      if (v ~ /^[$<{]/ || v ~ /[(]/) hide = 0#
 masking: placeholders are hidden|s#^      if (placeholder(v, q != "")) hide = 0$##
 masking: a quoted $NAME is shown|s#^    if (!quoted && v ~ #    if (v ~ #
-masking: an unquoted function call is hidden|s#^      if (q == "" && strict != 1 && v ~ .*$##
-masking: function calls are shown in strict mode too|s#^      if (q == "" && strict != 1 && v ~ #      if (q == "" \&\& v ~ #
+masking: an unquoted function call is hidden|s#^      if (q == "" && strict != 1 && codelike(v, name)) hide = 0$##
+masking: function calls are shown in strict mode too|s#^      if (q == "" && strict != 1 && codelike#      if (q == "" \&\& codelike#
 secret-shape: a URL password needs a user name|s#^\(RE_SECRET_URL=.*://\[^/\[:space:\]:@\]\)\*:#\1+:#
 file names: the example env file is passed to sed as an argument|s#< "./\$f" >> "\$T/env.doc"#"$f" >> "$T/env.doc"#
 file names: the requirements file is passed to grep as an argument|s#< "./\$req" | grep#"$req" | grep#
-file names: SQL files are passed to awk without the ./ prefix|s#"./\$f" >> "\$T/sql.args"#"$f" >> "$T/sql.args"#
+file names: SQL files are passed to cat as an argument|s#^    cat < "./\$f"$#    cat "$f"#
+file names: quoted names in search output are not read|s#^  if (substr(s, 1, 1) == "\\"") {$#  if (0) {#
+file names: names with a newline are not reported|s#^    skipped odd-file-names .*$#    :#
+git config: core.fsmonitor is left on|s# -c core.fsmonitor=false##
+git config: filter commands are left on|s#^    GITC+=(-c "filter.\$name.clean=".*$#    :#
+git config: a repo with core.worktree is accepted|s#^\[ -z "\$(g config --includes --get core.worktree 2>/dev/null)" \] \\$#[ -z "" ] \\#
+nothing tracked: the scan carries on|s#^if \[ "\$N_TRACKED" -eq 0 \]; then$#if false; then#
+skip-worktree files are not reported|s#^    skipped sparse-files .*$#    :#
+environment: GIT_DIR is left set|s#^unset GIT_DIR .*$##
+untracked files are not reported|s#^    skipped untracked-files .*$#    :#
+last line: no DONE line after the checks|s#^printf .DONE.t%s.t%s.t%s.n. "\$TOTAL_FINDINGS".*$##
+interrupted: the message goes wherever output points|s#not checked\\n" >&9; exit 2#not checked\\n"; exit 2#
+SQL: a comment block over several lines is not followed|s#else { line = substr(line, 1, cc - 1); incomment = 1; break }#else { line = substr(line, 1, cc - 1); break }#
+SQL: psql commands are read as SQL|s#^      if (line ~ /^\[ \\t\]\*\\\\/) next$##
+SQL: the up and down halves are read as one|s#^      section = (low ~ .*$#      section = "up"#
+SQL: tables made in the down half count|s#if (section == "down") { seen\[f\]++; return }##
+SQL: backstop for a file with no readable statement is off|s#rawct\[f\] > 0 \&\& stm\[f\] == 0#0#
+SQL: backstop for one unreadable statement is off|s#!(f in unread) \&\& stm\[f\] > seen\[f\]#0#
+SQL: a statement with no column list counts as a table|s#^      if (index(rest, "(") == 0) return$##
+SQL: no size limit on a file|s#-gt "\$SQL_MAX_BYTES"#-gt 999999999999#
+SQL: no length limit on a statement|s#if (slen + length(p) > maxstmt)#if (0)#
+SQL: a failing reading step goes unnoticed|s#2>> "\$T/stderr" || SQL_OK=0#2>> "$T/stderr"#
+SQL: DISABLE ROW LEVEL SECURITY is ignored|s#if (rest ~ /disable row level security/) rls\[t\] = 0#if (0) rls[t] = 0#
+SQL: NO FORCE ROW LEVEL SECURITY is ignored|s#if (rest ~ /no force row level security/) force\[t\] = 0#if (0) force[t] = 0#
+attributes: text marked as binary is not searched|s#^  if \[ "\$N_HIDDEN" -gt 0 \]; then$#  if false; then#
+attributes: a marked file is never tested for content|s#^        if is_binary "\$f"; then$#        if true; then#
+attributes: binary files are not reported|s#^if \[ "\$N_BINARY" -gt 0 \]; then$#if false; then#
+search: a failing search goes unnoticed|s#^  \[ "\$rc" -le 1 \] || SEARCH_FAILED=1$##
+search: a failing file listing goes unnoticed|s#^  rc=\$?; \[ "\$rc" -le 1 \] || LIST_FAILED=1$##
+search: a failed hint search reads as no sign|s#^    printf .HINT.t%s.t-.t-.tnot checked: a search command failed.n. "\$1"$#    printf "HINT\\t%s\\t-\\t-\\tno sign found\\n" "$1"#
+detect-secrets: run without --no-verify|s#detect-secrets scan --no-verify#detect-secrets scan#
+detect-secrets: its findings are dropped|s#print fn "\\t" v "\\t" ty " (found by detect-secrets, value not shown)"##
+detect-secrets: a failure is not mentioned|s#NOTE="\${tried:+\$tried is installed but did not run cleanly; }#NOTE="#
+hard-host: bare IP addresses are not looked at|s#^    while (!bad \&\& match(s, /\[0-9\]+.*$#    while (0) {#
+private words: the list in .overlay/ is not used|s#^elif \[ -f .overlay/.private-terms \].*$#elif false; then TERMS_FILE=.overlay/.private-terms#
+private words: Windows line ends stay on the words|s#tr -d .\\r\\000. < "./\$TERMS_FILE"#cat < "./$TERMS_FILE"#
+private words: every word is searched alone, the list is ignored|s#search "\$T/raw.term" -i -F -f "\$T/terms"#search "$T/raw.term" -i -F -e ZZ_NEVER_ZZ#
+masking: private words are printed by other checks|s#t = maskterms(\$3)#t = $3#
+masking: URLs are left as they are|s#^    t = maskurls(t)$##
+masking: a long key used as the user name of a URL is shown|s#^        else if (length(ui) >= 16) rest = .*$##
+masking: a URL password with a slash in it is shown|s#^        if (c \&\& c < sl \&\& first .*$##
+masking: a port number counts as a password|s#if (c \&\& c < sl \&\& first !~ /^\[^:\]\*:\[0-9\]\*\$/) rest#if (c \&\& c < sl) rest#
+masking: a webhook path is shown|s#if (tolower(rest) ~ /hook/) {#if (0) {#
+masking: query values are shown|s#^    t = maskquery(t)$##
+masking: a placeholder in a query string is hidden|s#if (length(v) >= 4 \&\& !placeholder(v, 0)) out#if (length(v) >= 4) out#
+masking: Bearer and Basic values are shown|s#^    t = maskauth(t)$##
+masking: any word after Basic is hidden|s#if (length(v) >= 8 \&\& (v ~ /\[0-9=+\\/_\]/ || length(v) >= 20)) m = w#if (length(v) >= 8) m = w#
+masking: an unquoted value without a digit is shown|s#hide = (length(v) >= 6)$#hide = (length(v) >= 6 \&\& (q != "" || strict == 1 || v ~ /[0-9]/))#
 masking: values are printed as they are|s/if (hide) out = out substr(v, 1, 2) "\*\*\*\*"; else out = out v/out = out v/'
 
 bash "$HERE/run.sh" > /dev/null 2>&1 || { echo "run.sh fails before any mutation; fix that first" >&2; exit 2; }

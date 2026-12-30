@@ -1,4 +1,4 @@
-// Checkout page. PLANTED: role tests and vendor calls in the page code.
+// Checkout page.
 import Anthropic from "@anthropic-ai/sdk";
 const stripe = require("stripe")("from-settings");
 

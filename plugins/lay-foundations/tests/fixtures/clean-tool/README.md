@@ -1,8 +1,6 @@
 # notes-tool
 
 A tiny command-line tool that keeps short notes in one text file.
-This is an invented fixture project. It exists so the scan has something
-clean to read: every core check must stay silent here.
 
 ## Install
 

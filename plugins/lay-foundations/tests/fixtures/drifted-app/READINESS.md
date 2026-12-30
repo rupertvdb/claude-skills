@@ -2,10 +2,6 @@
 
 Readiness file format: 1
 
-An invented fixture. This file was right when it was written. It has not been
-touched since the customers table was added, which is the drift the check
-should report.
-
 ## Packs
 
 | Pack | On or off | Why | Date |

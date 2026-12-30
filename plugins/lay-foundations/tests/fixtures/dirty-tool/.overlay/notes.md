@@ -1,1 +1,3 @@
-PLANTED: a file inside the private overlay folder that git tracks.
+# Working notes
+
+Ask the team lead before changing the sync schedule.

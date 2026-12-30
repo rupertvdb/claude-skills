@@ -1,4 +1,4 @@
-// Optional helper. PLANTED: reads two settings nobody documented.
+// Optional helper: prints where exports go.
 package main
 
 import (
