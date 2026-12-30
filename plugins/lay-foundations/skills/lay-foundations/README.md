@@ -27,7 +27,8 @@ files from ignored ones.
 
 ## What happens
 
-1. **It says what it is checking**: the repo, branch and commit.
+1. **It says what it is checking**: the repo, branch and commit, and how
+   many files git does not track (those are not read).
 2. **It works out which packs apply.** Every project gets the core checks.
    Four more packs apply only when a plain fact is true: the project stores
    customer data; people sign in with different rights; it runs as a hosted
@@ -122,9 +123,19 @@ It never prints them in full.
   candidate and read by the skill before it reaches the report. The report
   says which kinds of file the scan understood.
 - **The paper walk is a reading, not a run.** See above.
-- **The customer-data checks assume Postgres and SQL migrations.** Migrations
-  written in a tool's own format are not read. On another stack those checks
-  report "not checked". They never report "clean".
+- **The customer-data checks assume Postgres and SQL migrations.** Every
+  tracked `.sql` file is read as Postgres. SQL written for MySQL or SQLite is
+  read the same way, with no warning, and the results for it can be wrong
+  both ways. Migrations written in a tool's own format (not SQL) are not
+  read, and the table checks then say "not checked". They never say "clean".
+- **SQL the reader cannot follow is reported, not passed over.** The reader
+  understands comment blocks, psql `\` commands, and migration files with an
+  "up" and a "down" half (the `-- migrate:up`, `-- +goose Up` and
+  `-- +migrate Up` markers; only the "up" half defines tables). A `.sql` file
+  larger than 10 MB, a single statement longer than 200,000 characters, a
+  symlinked `.sql` file, and a file that mentions `CREATE TABLE` where the
+  reader found no table it understood are listed in a `SKIPPED sql-files`
+  line, and the table checks say "partly-checked".
 - **The CI check reads GitHub Actions workflows only.** Other CI systems are
   reported as "not checked".
 - **"Seam" is a judgement.** The cited file and the one-sentence reason are
@@ -135,12 +146,29 @@ It never prints them in full.
   compose files. Plain `$NAME` reads in shell scripts are not picked up.
 - **File names with a colon in them** are split in the wrong place in the
   scan output.
-- **File names with a newline, a double quote or a backslash in them** are
-  still searched for text, but the checks that open a file by its name (the
-  requirements file, the example env file, CI workflows, SQL migrations) skip
-  them. Names with spaces, names that start with `-` and names that hold `=`
-  are handled.
+- **File names with a newline or a tab in them** are still searched for
+  text, but the checks that go by file name (the key-file check, the
+  requirements file, the example env file, CI workflows, SQL migrations) do
+  not see them. The scan prints how many there are in a
+  `SKIPPED odd-file-names` line. Names with spaces, quotes or backslashes,
+  names that start with `-` and names that hold `=` are handled.
+- **Files git does not track are not read.** A file you created and never
+  added is invisible. The scan counts untracked files that are not ignored
+  and reports the count as not scanned.
+- **Binary files are not searched.** A file counts as binary when it has a
+  zero byte in its first 8000 bytes. The scan decides this itself: a
+  project's `.gitattributes` cannot mark a text file as binary to keep it out
+  of the checks. Real binary files are counted and reported as skipped.
+- **Files left out of the work tree are not searched.** In a sparse
+  checkout, or when a tracked file carries git's skip-worktree flag, git
+  passes over the file. The scan counts such files and reports them in a
+  `SKIPPED sparse-files` line.
 - **Submodules are not scanned.**
+- **Masking is text matching too.** Every printed line has secret-like
+  values and the words of `.private-terms` hidden, but a secret written in a
+  form the scan does not know is printed as it is. File names are printed as
+  they are, even when one holds a private word. Other gaps are listed in
+  [KNOWN-GAPS.md](../../KNOWN-GAPS.md).
 - **The real `detect-secrets` tool is not run by this repo's tests.** The
   tests use a stand-in for it, and otherwise pin the built-in list, so that
   results do not depend on the machine. If `detect-secrets` is installed and
@@ -155,14 +183,67 @@ bash scan.sh /path/to/project --packs customer-data,logins
 bash scan.sh --help
 ```
 
-It needs bash 3.2 or newer, git, and the standard tools grep, awk, sed, sort,
-head, wc, tr and mktemp. Nothing to install. It reads tracked files only,
-writes nothing inside the project, and runs nothing from it.
+`bash scan.sh /path/to/project --info` prints only what the scan is looking
+at (repo root, branch, commit, file counts) and runs no check.
 
-Output is one tab-separated line per finding: check name, file, line, matched
-text with secret-shaped values masked. Each check prints at most 50 findings
-and always prints the true total. Exit status 0 means the scan ran; 2 means it
-could not run, which is "not checked", never "clean".
+It needs bash 3.2 or newer, git, and the standard tools grep, awk, sed, sort,
+head, wc, tr, cut, cat and mktemp. Nothing to install. It reads tracked files
+only, writes nothing inside the project, and runs nothing from it.
+
+Output is tab separated, one line each:
+
+| Line | Meaning |
+|---|---|
+| `INFO <key> <value>` | What is being scanned, which packs, which secret scanner. |
+| `FINDING <check> <file> <line> <text>` | One candidate, with secret-like values and private words masked. |
+| `CHECK <check> <status> <total> <shown> <note>` | One per check. At most 50 findings are printed per check; the true total is always given. |
+| `HINT <pack> <file> <line> <text>` | A sign that a pack may apply. |
+| `SKIPPED <what> <count> <why>` | Files the scan did not read. |
+| `DONE <findings> <checks not fully run> <SKIPPED lines>` | The last line of a scan that finished. |
+
+A check's status is `ran`, `partly-checked` (some files could not be read),
+`not-checked` (it could not run) or `off` (its pack is off). Only `ran` with
+a total of 0 means the check found nothing.
+
+Exit status 0 means the scan ran; 2 means it could not run, which is "not
+checked", never "clean". A repo with no tracked files gives exit status 2 and
+"nothing to check". **Output that does not end with a `DONE` line comes from a
+scan that was stopped or failed part way, and none of it is a result.**
+
+### Scanning a project you do not trust
+
+A project's own git settings (`.git/config`) can name commands that git runs
+on its behalf. The scan calls git only through one wrapper that switches
+these off for every call:
+
+| Setting | What the scan does |
+|---|---|
+| `core.fsmonitor` | Switched off. |
+| `core.hooksPath` and hooks | Pointed at nothing, and git is told not to rewrite the index (`GIT_OPTIONAL_LOCKS=0`), so no hook has a reason to run. |
+| `filter.<name>.clean`, `.smudge`, `.process` | Every filter named in any git config the repo uses is set to nothing. |
+| `diff.<name>.textconv`, `.command`, `diff.external` | Set to nothing, and searches run with `--no-textconv`. |
+| `core.pager` | The pager is never used (`--no-pager`). |
+| `core.sshCommand` | Set to `false`. The scan runs no git command that talks to a network. |
+| `core.worktree` | A repo that sets it is refused (exit status 2), because its files live somewhere else. |
+| `GIT_DIR`, `GIT_WORK_TREE` and the like in the environment | Unset, so the scan reads the folder it was given. |
+
+What is tested: a test repo sets marker commands for fsmonitor, a filter,
+textconv, the pager, the ssh command and a hook, and the tests confirm that
+plain `git status` runs a marker and that the scan (full and `--info`) runs
+none.
+
+What is **not** protected:
+
+- Anything you run yourself in that project outside the scan (`git status`,
+  an editor's git integration, a shell prompt that shows the branch).
+- Settings in your own global or system git config that are not on the list
+  above (for example a credential helper or an alias). The scan uses none of
+  them, but it does not go through your config to prove that.
+- Git settings added in a later git version that this list does not know.
+- Other systems: this was tested with one git version on Linux only.
+- Tracked symlinks: the SQL reader and the binary test skip them, but the
+  readers for the example env file, the requirements file and CI workflows
+  open a tracked symlink and read whatever it points to.
 
 | Check | Pack | Looks for |
 |---|---|---|
@@ -188,14 +269,14 @@ could not run, which is "not checked", never "clean".
 ## Tests
 
 `plugins/lay-foundations/tests/run.sh` runs the scan on four small invented
-projects and compares the findings with expected lists:
+projects and compares the findings with expected lists. The four projects
+read like real ones: what is planted in each, and why, is written down in
+`tests/FIXTURES.md` and nowhere inside the projects themselves.
 
-| Fixture | Built to show |
-|---|---|
-| `clean-tool` | A tiny command-line tool that passes every core check. The scan must report nothing. |
-| `dirty-tool` | The same tool with planted defects for every core check. |
-| `data-app` | Migrations with correct customer tables, next to planted defects for every pack check. |
-| `drifted-app` | A `READINESS.md` that says "no customer data", next to a migration that adds a customers table. |
+The failure paths are tested with stand-in tools placed first on `PATH`: a
+git whose searches fail, a git that stops the scan part way, an awk that
+fails on the SQL step, and a stand-in `detect-secrets` (one that reports a
+finding and records how it was called, one that fails).
 
 Every planted defect has a clean twin where the same check must stay silent.
 `tests/mutation-check.sh` breaks the scan in one place at a time and confirms
