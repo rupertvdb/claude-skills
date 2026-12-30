@@ -16,6 +16,7 @@ If extra text follows (`/stepbystep the server install`), cover only that part. 
 - If the next item is a **decision** (pick A or B), state it as one plain sentence with the options and stop. Do not turn an undecided choice into steps.
 - If there are several possible next actions, say which one you picked and why in one line, or list them in a line each and ask which.
 - If the thread has no clear next action, say so in one line and ask what they want to do.
+- **Never guess a value the steps depend on.** A folder, path, host, service name, database name, user account or address goes into a step only if the thread states it, a file you read states it, or a read-only check you ran confirmed it. If one is missing, ask for it in one line before writing the steps (several missing values go in the same message), or stop the list at the last step that does not need it. Do not write a likely value, and do not write a step that tries two or three candidates in turn. A check you ran on your own machine says nothing about a different machine the user will run the steps on.
 
 ## Output shape
 
@@ -56,6 +57,7 @@ Finish with one line: "Tell me what you see after step N, or say 'next' for the 
 | The whole runbook at once | The next 3 to 8 steps, then one line on what follows |
 | "Run the migration" with no command | The exact command, in a block, for the named window |
 | A command you never checked exists | Check it, or say "not checked from here" |
+| A plausible folder or host filled in, or a step that tries two likely folders in turn | Ask where it is, then write the step |
 | Bare SQL handed to someone at a shell prompt | Wrap it in the command that runs it |
 | The backup mentioned after the risky step | The backup is its own step, before |
 | Doing the steps for them | Instructions only, unless they then ask you to |
