@@ -187,6 +187,14 @@ Reading its output (tab separated):
 - `INFO secret-scanner ...`: which secret scanner was used. When it names
   only the "built-in list" (no `detect-secrets`), the report
   must say that the secret scan was shallow.
+- **`detect-secrets` has a time limit** (60 seconds unless the scan is run
+  with `--secret-timeout SECONDS`). When the limit is reached the tool is
+  stopped, its partial output is thrown away, and the `secret-shape` check
+  reads `partly-checked` with a note that starts "detect-secrets was stopped
+  after N seconds". Report exactly that: "the full secret scan did not
+  finish in N seconds; only the short built-in list was used, so the secret
+  check is shallow". Never report `secret-shape` as clean in that case. Do
+  not re-run the scan with a longer limit unless the user asks for it.
 
 Exit status 0 means the scan ran. Exit status 2 means it could not run: report
 the whole scan as **not checked**, give the error line, and carry on with the

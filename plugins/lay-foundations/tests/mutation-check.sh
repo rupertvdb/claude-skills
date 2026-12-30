@@ -89,9 +89,14 @@ environment: the git settings are not passed to child processes|s#^export GIT_CO
 old git: detect-secrets is started anyway|s#^    if \[ "\$GIT_ENV_OK" -ne 1 \]; then$#    if false; then#
 partial clone: git is allowed to fetch|s# -c protocol.allow=never##;s#^GIT_ALLOW_PROTOCOL= .*$#unset GIT_ALLOW_PROTOCOL#;s#^GIT_NO_LAZY_FETCH=1 .*$#unset GIT_NO_LAZY_FETCH#
 masking: private words are replaced before the secrets are hidden|s#t = maskurls(\$3)#t = maskurls(maskterms($3))#
+time limit: detect-secrets may run for ever|s#if \[ \$((SECONDS - started)) -ge "\$secret_timeout" \]; then#if false; then#
+time limit: only the tool itself is stopped, not what it started|s#kill -TERM -- "-\$DS_PID" 2>/dev/null#kill -TERM "$DS_PID" 2>/dev/null#;s#kill -KILL -- "-\$DS_PID" 2>/dev/null#kill -KILL "$DS_PID" 2>/dev/null#
+time limit: a stopped run reads as a full check|s#^        STATUS=partly-checked$##
+time limit: the partial output of a stopped run is kept|s#^      : > "\$T/ds.json"$##;s#^      return 2$#      return 0#
+time limit: any --secret-timeout value is accepted|s#^  ""|\*\[!0-9\]\*|0\*) die "--secret-timeout must.*$#  "") : ;;#
 untracked files are not reported|s#^    skipped untracked-files .*$#    :#
 last line: no DONE line after the checks|s#^printf .DONE.t%s.t%s.t%s.n. "\$TOTAL_FINDINGS".*$##
-interrupted: the message goes wherever output points|s#not checked\\n" >&9; exit 2#not checked\\n"; exit 2#
+interrupted: the message goes wherever output points|s#not checked\\n" >&9; stop_tool; exit 2#not checked\\n"; stop_tool; exit 2#
 SQL: a comment block over several lines is not followed|s#else { line = substr(line, 1, cc - 1); incomment = 1; break }#else { line = substr(line, 1, cc - 1); break }#
 SQL: psql commands are read as SQL|s#^      if (line ~ /^\[ \\t\]\*\\\\/) next$##
 SQL: the up and down halves are read as one|s#^      section = (low ~ .*$#      section = "up"#
@@ -112,7 +117,7 @@ search: a failing file listing goes unnoticed|s#^  rc=\$?; \[ "\$rc" -le 1 \] ||
 search: a failed hint search reads as no sign|s#^    printf .HINT.t%s.t-.t-.tnot checked: a search command failed.n. "\$1"$#    printf "HINT\\t%s\\t-\\t-\\tno sign found\\n" "$1"#
 detect-secrets: run without --no-verify|s#detect-secrets scan --no-verify#detect-secrets scan#
 detect-secrets: its findings are dropped|s#print fn "\\t" v "\\t" ty " (found by detect-secrets, value not shown)"##
-detect-secrets: a failure is not mentioned|s#NOTE="\${tried:+\$tried is installed but did not run cleanly; }#NOTE="#
+detect-secrets: a failure is not mentioned|s#else why="detect-secrets is installed but did not run cleanly; "; : > "\$FIND"#else : > "$FIND"#
 hard-host: bare IP addresses are not looked at|s#^    while (!bad \&\& match(s, /\[0-9\]+.*$#    while (0) {#
 private words: the list in .overlay/ is not used|s#^elif \[ -f .overlay/.private-terms \].*$#elif false; then TERMS_FILE=.overlay/.private-terms#
 private words: Windows line ends stay on the words|s#tr -d .\\r\\000. < "./\$TERMS_FILE"#cat < "./$TERMS_FILE"#

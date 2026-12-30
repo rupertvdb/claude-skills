@@ -107,7 +107,11 @@ It never prints them in full.
 - **It is not a security audit.** The secret check uses `detect-secrets` if
   it is installed, together with a short built-in list. If it is not
   installed the built-in list is used alone, and the report says the secret
-  scan was shallow. Support for other secret scanners (for example
+  scan was shallow. `detect-secrets` is given 60 seconds; on a large repo it
+  can need much longer. When the limit is reached it is stopped, together
+  with the worker processes it started, its partial output is thrown away,
+  only the built-in list is used, and the secret check reads
+  "partly-checked" with a note that says so. Support for other secret scanners (for example
   `gitleaks`) is a possible follow-up and is not in this version.
 - **It sends nothing anywhere.** `detect-secrets` is run with `--no-verify`,
   so it is not allowed to check a found secret against the provider online.
@@ -182,6 +186,9 @@ The scan is a plain script and can be used without the skill:
 bash scan.sh /path/to/project --packs customer-data,logins
 bash scan.sh --help
 ```
+
+`--secret-timeout SECONDS` changes how long `detect-secrets` may run (default
+60; a whole number, 1 or more). `--secret-scanner builtin` skips it.
 
 `bash scan.sh /path/to/project --info` prints only what the scan is looking
 at (repo root, branch, commit, file counts) and runs no check.

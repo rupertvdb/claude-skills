@@ -761,6 +761,70 @@ if [ ! -s "$DS_ARGS_FILE" ] && grep -q "^CHECK	secret-shape	ran	0	0	detect-secre
 else
   bad "old git: detect-secrets was started, or the scan does not say why it was not"
 fi
+# a detect-secrets that never finishes is stopped at the time limit, together
+# with the child it started. The scan runs in the background here and is
+# given 40 seconds, so that this test cannot hang if the limit is broken.
+mkdir "$WORK/fake-ds-slow"
+cat > "$WORK/fake-ds-slow/detect-secrets" <<'FAKE'
+#!/bin/sh
+printf '{\n  "results": {\n    "notes/cli.py": [\n      {\n        "type": "Half Written",\n        "filename": "notes/cli.py",\n        "line_number": 3\n      }\n'
+sleep 300 &
+echo "$! $$" > "$DS_PIDS_FILE"
+sleep 300
+FAKE
+chmod +x "$WORK/fake-ds-slow/detect-secrets"
+DS_PIDS_FILE="$WORK/ds.pids"
+export DS_PIDS_FILE
+: > "$DS_PIDS_FILE"
+started=$SECONDS
+PATH="$WORK/fake-ds-slow:$PATH" bash "$SCAN" "$WORK/dirty" --secret-scanner auto --secret-timeout 1 > "$WORK/slow.out" 2> /dev/null &
+slow_pid=$!
+while kill -0 "$slow_pid" 2> /dev/null && [ $((SECONDS - started)) -lt 40 ]; do sleep 1; done
+if kill -0 "$slow_pid" 2> /dev/null; then
+  kill -TERM "$slow_pid" 2> /dev/null
+  sleep 2
+  bad "time limit: the scan was still running 40 seconds after a 1 second limit"
+else
+  wait "$slow_pid"
+  rc=$?
+  if [ "$rc" -eq 0 ] && tail -n 1 "$WORK/slow.out" | grep -q "^DONE" \
+    && grep -q "^CHECK	secret-shape	partly-checked	[1-9][0-9]*	[0-9]*	detect-secrets was stopped after 1 seconds (the time limit; change it with --secret-timeout) and its partial output was discarded; used the built-in list" "$WORK/slow.out" \
+    && grep -q "^INFO	secret-scanner	built-in list" "$WORK/slow.out" \
+    && grep -q "^FINDING	secret-shape	" "$WORK/slow.out" && ! grep -q "Half Written" "$WORK/slow.out"; then
+    ok "time limit: detect-secrets is stopped, the check says partly-checked, and the built-in findings are reported"
+  else
+    bad "time limit: exit status $rc, or the note, status or findings are wrong after detect-secrets was stopped"
+  fi
+fi
+left=0
+# shellcheck disable=SC2013  # two process ids on one line: words are wanted
+for p in $(cat "$DS_PIDS_FILE"); do
+  if kill -0 "$p" 2> /dev/null; then left=$((left + 1)); kill -KILL "$p" 2> /dev/null; fi
+done
+if [ -s "$DS_PIDS_FILE" ] && [ "$left" -eq 0 ]; then
+  ok "time limit: the stopped tool and the child it started are both gone"
+else
+  bad "time limit: $left process(es) of the stopped tool were still running (or the stand-in never started)"
+fi
+# a tool that finishes in time is not touched by the limit
+: > "$DS_ARGS_FILE"
+PATH="$WORK/fake-ds:$PATH" bash "$SCAN" "$WORK/clean" --secret-scanner auto --secret-timeout 30 > "$WORK/fast.out" 2> /dev/null
+if grep -q "^CHECK	secret-shape	ran	1	1	used detect-secrets, plus the short built-in list" "$WORK/fast.out"; then
+  ok "time limit: a detect-secrets that finishes in time is unaffected"
+else
+  bad "time limit: a detect-secrets that finished in time was not used"
+fi
+n=0
+for v in 0 -5 abc 1.5 "" 007; do
+  bash "$SCAN" "$WORK/clean" --secret-timeout "$v" > "$WORK/badopt.out" 2> /dev/null
+  rc=$?
+  if [ "$rc" -eq 2 ] && grep -q "^ERROR	--secret-timeout" "$WORK/badopt.out"; then n=$((n + 1)); fi
+done
+if [ "$n" -eq 6 ]; then
+  ok "time limit: a value that is not a whole number of 1 or more gives exit status 2"
+else
+  bad "time limit: only $n of 6 bad --secret-timeout values were refused"
+fi
 PATH="$WORK/fake-ds-fail:$PATH" bash "$SCAN" "$WORK/dirty" --secret-scanner auto > "$WORK/fake-ds-fail.out" 2> /dev/null
 if grep -q "^CHECK	secret-shape	ran	[1-9][0-9]*	[0-9]*	detect-secrets is installed but did not run cleanly; used the built-in list" "$WORK/fake-ds-fail.out" \
   && grep -q "^INFO	secret-scanner	built-in list" "$WORK/fake-ds-fail.out"; then

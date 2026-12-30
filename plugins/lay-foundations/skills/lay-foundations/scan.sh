@@ -17,6 +17,7 @@
 #
 # Usage:
 #   scan.sh [project-path] [--packs LIST] [--secret-scanner auto|builtin]
+#           [--secret-timeout SECONDS]
 #   scan.sh [project-path] --info
 #
 #   project-path      a folder inside a git repo (default: the current folder).
@@ -27,6 +28,10 @@
 #   --secret-scanner  auto (default): use detect-secrets when it is installed,
 #                     together with the short built-in list.
 #                     builtin: use the built-in list only.
+#   --secret-timeout  how many seconds detect-secrets may run before it is
+#                     stopped (default 60; a whole number, 1 or more). When
+#                     it is stopped, only the built-in list is used and the
+#                     secret-shape check says partly-checked.
 #   --info            print only the INFO and SKIPPED lines (which repo, which
 #                     branch and commit, how many files) and run no check.
 #
@@ -134,6 +139,7 @@ usage() {
 target=""
 packs_arg="none"
 scanner_arg="auto"
+secret_timeout=60
 info_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -141,6 +147,8 @@ while [ $# -gt 0 ]; do
     --packs=*) packs_arg=${1#--packs=}; shift ;;
     --secret-scanner) [ $# -ge 2 ] || die "--secret-scanner needs a value"; scanner_arg=$2; shift 2 ;;
     --secret-scanner=*) scanner_arg=${1#--secret-scanner=}; shift ;;
+    --secret-timeout) [ $# -ge 2 ] || die "--secret-timeout needs a value"; secret_timeout=$2; shift 2 ;;
+    --secret-timeout=*) secret_timeout=${1#--secret-timeout=}; shift ;;
     --info) info_only=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) die "unknown option: $1" ;;
@@ -148,6 +156,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$target" ] || target=.
+case "$secret_timeout" in
+  ""|*[!0-9]*|0*) die "--secret-timeout must be a whole number of seconds, 1 or more: $secret_timeout" ;;
+esac
+[ "${#secret_timeout}" -le 6 ] || die "--secret-timeout is too large: $secret_timeout"
 
 P_CUSTOMER=0; P_LOGINS=0; P_HOSTED=0; P_PAID=0
 for p in $(printf '%s' "$packs_arg" | tr ',' ' '); do
@@ -263,12 +275,26 @@ export GIT_CONFIG_COUNT
 # an absolute path is ignored.
 case "${TMPDIR:-}" in /*) tmp_base=$TMPDIR ;; *) tmp_base=/tmp ;; esac
 T=$(mktemp -d "$tmp_base/lay-foundations-scan.XXXXXX") || die "cannot create a temp folder"
-trap 'rm -rf "$T"' EXIT
+# DS_PID is the process group of a running detect-secrets, when there is one.
+DS_PID=""
+stop_tool() { # stops detect-secrets and everything it started
+  local n=0
+  [ -n "$DS_PID" ] || return 0
+  kill -TERM -- "-$DS_PID" 2>/dev/null
+  while kill -0 -- "-$DS_PID" 2>/dev/null && [ "$n" -lt 10 ]; do
+    sleep 0.2 2>/dev/null || sleep 1
+    n=$((n + 1))
+  done
+  kill -KILL -- "-$DS_PID" 2>/dev/null
+  wait "$DS_PID" 2>/dev/null
+  DS_PID=""
+}
+trap 'stop_tool; rm -rf "$T"' EXIT
 # Stopped half way: say so. Without a DONE line the output is not a result.
 # The message goes to a copy of the scan's own output (9), because the signal
 # can arrive while the output of a search is pointed at a temp file.
 exec 9>&1
-trap 'printf "ERROR\tthe scan was interrupted before it finished; treat everything above as not checked\n" >&9; exit 2' INT TERM HUP
+trap 'printf "ERROR\tthe scan was interrupted before it finished; treat everything above as not checked\n" >&9; stop_tool; exit 2' INT TERM HUP
 
 # File names in the scanned repo are not trusted. A name may start with "-"
 # (a tool would read it as an option) or hold "=" (awk would read it as a
@@ -847,7 +873,26 @@ secret_builtin() {
 secret_detect_secrets() {
   # --no-verify: without it detect-secrets checks some findings against the
   # provider's API, which would send a found secret off this machine.
-  detect-secrets scan --no-verify > "$T/ds.json" 2>> "$T/stderr" || return 1
+  # It runs with a time limit: on a large repo it can take many minutes.
+  # "set -m" gives it a process group of its own, so that it and the worker
+  # processes it starts can all be stopped together. Returns 2 when stopped.
+  local started=$SECONDS rc
+  set -m
+  detect-secrets scan --no-verify > "$T/ds.json" 2>> "$T/stderr" < /dev/null 9>&- &
+  DS_PID=$!
+  set +m
+  while kill -0 "$DS_PID" 2>/dev/null; do
+    if [ $((SECONDS - started)) -ge "$secret_timeout" ]; then
+      stop_tool
+      : > "$T/ds.json"
+      return 2
+    fi
+    sleep 0.2 2>/dev/null || sleep 1
+  done
+  wait "$DS_PID" 2>/dev/null
+  rc=$?
+  DS_PID=""
+  [ "$rc" -eq 0 ] || return 1
   grep -q '"results"' "$T/ds.json" || return 1
   awk '
     /"results"[ \t]*:/ { inres = 1 }
@@ -867,13 +912,25 @@ secret_merge() {
 }
 
 check_secret_shape() {
-  local used="" tried=""
+  local used="" why="" rc
   if [ "$scanner_arg" = "auto" ] && command -v detect-secrets >/dev/null 2>&1; then
     if [ "$GIT_ENV_OK" -ne 1 ]; then
       # detect-secrets runs git itself; without the environment settings the
       # project's own git config could make that git run a command
-      tried="detect-secrets was not used, because the installed git is too old (before 2.31) to pass the scan's safety settings on to it; detect-secrets"
-    elif secret_detect_secrets; then used="detect-secrets"; else tried="detect-secrets"; : > "$FIND"; fi
+      why="detect-secrets was not used, because the installed git is too old (before 2.31) to pass the scan's safety settings on to it; "
+    else
+      secret_detect_secrets
+      rc=$?
+      if [ "$rc" -eq 0 ]; then used="detect-secrets"
+      elif [ "$rc" -eq 2 ]; then
+        # stopped at the time limit: its partial output is thrown away, and
+        # the check must not read as a full one
+        : > "$FIND"
+        STATUS=partly-checked
+        why="detect-secrets was stopped after $secret_timeout seconds (the time limit; change it with --secret-timeout) and its partial output was discarded; "
+      else why="detect-secrets is installed but did not run cleanly; "; : > "$FIND"
+      fi
+    fi
   fi
   # The built-in list always runs as well: detect-secrets and the list each
   # catch things the other does not.
@@ -883,7 +940,7 @@ check_secret_shape() {
     SECRET_SCANNER="$used, plus the built-in list"
     NOTE="used $used, plus the short built-in list"
   else
-    NOTE="${tried:+$tried is installed but did not run cleanly; }used the built-in list, which is shallow: a few well-known key shapes and secret-like names only"
+    NOTE="${why}used the built-in list, which is shallow: a few well-known key shapes and secret-like names only"
   fi
 }
 
