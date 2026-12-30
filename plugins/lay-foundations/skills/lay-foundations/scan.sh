@@ -23,9 +23,9 @@
 #   --packs LIST      which add-on packs are on, comma separated:
 #                     customer-data, logins, hosted, paid-ai, all, none.
 #                     Default: none (core checks only).
-#   --secret-scanner  auto (default): use gitleaks or detect-secrets when one
-#                     is installed, else the short built-in list.
-#                     builtin: always use the built-in list.
+#   --secret-scanner  auto (default): use detect-secrets when it is installed,
+#                     together with the short built-in list.
+#                     builtin: use the built-in list only.
 #
 # Output, tab separated:
 #   INFO     <key> <value>
@@ -500,23 +500,6 @@ secret_detect_secrets() {
   return 0
 }
 
-secret_gitleaks() {
-  # gitleaks reads the working folder; its findings are then cut down to
-  # tracked files. --redact keeps secret values out of its report. gitleaks
-  # only matches patterns: it has no step that checks a secret online.
-  gitleaks detect --no-git --source . --redact --no-banner --exit-code 0 \
-    --report-format json --report-path "$T/gl.json" > /dev/null 2>> "$T/stderr" || return 1
-  [ -f "$T/gl.json" ] || return 1
-  awk '
-    /"StartLine"[ \t]*:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); sub(/,?[ \t]*$/, "", v); ln = v }
-    /"File"[ \t]*:/ { v = $0; sub(/^[^:]*:[ \t]*"/, "", v); sub(/",?[ \t]*$/, "", v); sub(/^\.\//, "", v); fn = v }
-    /"RuleID"[ \t]*:/ { v = $0; sub(/^[^:]*:[ \t]*"/, "", v); sub(/",?[ \t]*$/, "", v); print fn "\t" ln "\t" v " (found by gitleaks, value not shown)" }
-  ' "$T/gl.json" > "$T/gl.tab"
-  awk -F '\t' 'NR == FNR { tracked[$0] = 1; next } ($1 in tracked)' "$T/files" "$T/gl.tab" \
-    | sort -t "$(printf '\t')" -k1,1 -k2,2n >> "$FIND"
-  return 0
-}
-
 # Keeps the first finding for each file and line, in file order.
 secret_merge() {
   awk -F '\t' '{ k = $1 "\t" $2; if (!(k in seen)) { seen[k] = 1; print } }' "$FIND" \
@@ -526,15 +509,11 @@ secret_merge() {
 
 check_secret_shape() {
   local used="" tried=""
-  if [ "$scanner_arg" = "auto" ]; then
-    if command -v gitleaks >/dev/null 2>&1; then
-      if secret_gitleaks; then used="gitleaks"; else tried="gitleaks"; : > "$FIND"; fi
-    elif command -v detect-secrets >/dev/null 2>&1; then
-      if secret_detect_secrets; then used="detect-secrets"; else tried="detect-secrets"; : > "$FIND"; fi
-    fi
+  if [ "$scanner_arg" = "auto" ] && command -v detect-secrets >/dev/null 2>&1; then
+    if secret_detect_secrets; then used="detect-secrets"; else tried="detect-secrets"; : > "$FIND"; fi
   fi
-  # The built-in list always runs as well: the installed scanners and the
-  # list each catch things the other does not.
+  # The built-in list always runs as well: detect-secrets and the list each
+  # catch things the other does not.
   secret_builtin
   secret_merge
   if [ -n "$used" ]; then

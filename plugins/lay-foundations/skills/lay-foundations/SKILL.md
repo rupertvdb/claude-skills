@@ -143,7 +143,7 @@ Reading its output (tab separated):
 - `HINT <pack> <file> <line> <text>`: a sign that a pack may apply. Not a
   finding.
 - `INFO secret-scanner ...`: which secret scanner was used. When it names
-  only the "built-in list" (no `gitleaks`, no `detect-secrets`), the report
+  only the "built-in list" (no `detect-secrets`), the report
   must say that the secret scan was shallow.
 
 Exit status 0 means the scan ran. Exit status 2 means it could not run: report

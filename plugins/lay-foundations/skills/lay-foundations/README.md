@@ -103,15 +103,14 @@ It never prints them in full.
   still fail on a real machine. The real proof is your own CI building the
   project from nothing.
 - **It does not fix anything.** It says what the fix would be, in a line.
-- **It is not a security audit.** The secret check uses `gitleaks` or
-  `detect-secrets` if one is installed, together with a short built-in list.
-  If neither is installed it uses the built-in list alone, and the report
-  says the secret scan was shallow.
-- **It sends nothing anywhere.** Neither scanner is allowed to check a found
-  secret against the provider online: `detect-secrets` is run with
-  `--no-verify`, and `gitleaks` only matches patterns (it is run on the
-  working folder with its report redacted). No project content leaves your
-  machine.
+- **It is not a security audit.** The secret check uses `detect-secrets` if
+  it is installed, together with a short built-in list. If it is not
+  installed the built-in list is used alone, and the report says the secret
+  scan was shallow. Support for other secret scanners (for example
+  `gitleaks`) is a possible follow-up and is not in this version.
+- **It sends nothing anywhere.** `detect-secrets` is run with `--no-verify`,
+  so it is not allowed to check a found secret against the provider online.
+  No project content leaves your machine.
 - **A clean report is not a certificate.** It means this check, with these
   limits, found nothing.
 
@@ -142,11 +141,10 @@ It never prints them in full.
   them. Names with spaces, names that start with `-` and names that hold `=`
   are handled.
 - **Submodules are not scanned.**
-- **The `gitleaks` and `detect-secrets` paths are not covered by this repo's
-  tests.** The tests pin the built-in list so that results do not depend on
-  the machine. The `gitleaks` path has not been run at all. If an installed
-  scanner does not run cleanly, the scan falls back to the built-in list and
-  says so.
+- **The real `detect-secrets` tool is not run by this repo's tests.** The
+  tests use a stand-in for it, and otherwise pin the built-in list, so that
+  results do not depend on the machine. If `detect-secrets` is installed and
+  does not run cleanly, the scan uses the built-in list alone and says so.
 
 ## Running the scan by hand
 
