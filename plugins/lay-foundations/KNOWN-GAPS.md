@@ -3,7 +3,8 @@
 Things the scan (`skills/lay-foundations/scan.sh`) is known to miss or get
 wrong, kept here as follow-ups. None of them makes the scan report a check as
 clean when it could not run; each one is a case where a check runs and does
-not see something.
+not see something. The one to watch is `no-row-security`: its 0 can hide
+tables it skipped (see its row below).
 
 ## Checks that miss a form or report too much
 
@@ -23,6 +24,7 @@ not see something.
 | `secret-shape` | A secret that only the masking recognises (a Bearer value, a webhook path, a key-like query value) on a line found by `hard-host` is masked there but is not listed as a `secret-shape` finding. |
 | `secret-shape` | `detect-secrets` rarely finishes inside the default 60 seconds on a repo of several thousand files. The scan then says so and uses the built-in list; a longer `--secret-timeout` is the way to get the full scan. |
 | `ci-runner` | Whether CI starts a database is a guess from text: a services image, `docker run`, `docker compose up`, a database package installed or started. A database started any other way (a custom action, a script in the repo) is reported as "found no sign". |
+| `no-row-security`, `unique-no-org`, `counting-id` | A table with no organisation column is skipped, and the check's note does not say so. If every table lacks the column, all three print `ran` with 0 findings although no table was looked at. Such tables are listed under `table-no-org`; read that list before treating the 0 as a pass. |
 | `table-no-org` | A temporary table (`CREATE TEMP TABLE`) is reported like a real one. |
 | `overlay` | A missing `.overlay/` line in `.gitignore` is reported even when the project has no `.overlay/` folder and may never want one. |
 | `superuser-login` | It runs only when the customer-data pack is on, although an app that logs in as the database superuser is also evidence for the core layer on security basics. |
@@ -66,6 +68,13 @@ not see something.
 - The scan can run twice, once with no packs and once with the packs the
   answers turned on. On a repo of several thousand files each run takes about
   a minute.
+- When a pack is recorded as off but looks needed, the skill does not say
+  whether its layers show the recorded mark or the mark from the extra scan,
+  or how to count candidates across the two scans.
+- Drift covers a pack that is off but looks needed, not the opposite: a pack
+  recorded as on with no sign of it in the code.
+- The map gives no acceptable seam for the first part of layer 13 (logs),
+  although a readiness file can record one.
 - The map does not say whether a placeholder legal page counts as a seam for
   the first part of layer 20.
 - The reading steps (false-alarm check, paper walk, layer marks) are done by
