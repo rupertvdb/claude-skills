@@ -1,7 +1,7 @@
 {
   "name": "stepbystep",
   "description": "/stepbystep \u2014 turns the next stage of a build, deploy, install or migration in the thread into a short numbered list of things YOU do: one action per step, the exact thing to paste, what you should see, and the safety step before anything risky.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": {
     "name": "Rupert (rupertvdb)",
     "url": "https://github.com/rupertvdb"
