@@ -13,6 +13,10 @@ take exactly the one you want and nothing else.
 /plugin install newthread@claude-skills
 /plugin install second-opinion@claude-skills
 /plugin install deep-audit@claude-skills
+/plugin install smoke-gate@claude-skills
+/plugin install convert-for-fable@claude-skills
+/plugin install eli5@claude-skills
+/plugin install stepbystep@claude-skills
 /plugin install lay-foundations@claude-skills
 ```
 
@@ -30,6 +34,10 @@ itself.
 | [`newthread`](plugins/newthread/skills/newthread/SKILL.md) | `/newthread:newthread` retires a long session cleanly. It checks the thread's real state against git, writes a one-page handoff file (done, in flight, decisions not to reopen, next steps) outside the repository, and hands back a paste-ready prompt so a fresh session carries on without the history. |
 | [`second-opinion`](plugins/second-opinion/skills/second-opinion/SKILL.md) | `/second-opinion:second-opinion` runs the same full security and code-health review of a branch, PR or path twice, independently, on two different strong models, each in its own isolated subagent reading a clean checkout. It verifies the serious findings against the code and merges the two into one report that marks what both found. Report-only. |
 | [`deep-audit`](plugins/deep-audit/skills/deep-audit/SKILL.md) | `/deep-audit:deep-audit` audits a whole codebase that has grown through many AI sessions. Two small scripts index every function (exact copies, near copies, re-invented helpers) and count "same job, many ways" patterns; workers then review area by area, the top findings are verified, and you get an assessment and a sequenced remediation plan. It asks before spending. Report-only. |
+| [`smoke-gate`](plugins/smoke-gate/skills/smoke-gate/SKILL.md) | `/smoke-gate:smoke-gate` decides whether the work in this thread actually needs a browser smoke test (front-end files touched, or a new or changed user-facing flow), shows its reasoning, and waits for your go. On a yes it uses your project's own smoke script if there is one, otherwise it agrees a short list of flows with you and runs them at desktop and phone width, checking the console and network requests too. Needs a browser tool such as the Playwright plugin to run the smoke itself; without one it hands you the flows as a manual checklist. |
+| [`convert-for-fable`](plugins/convert-for-fable/skills/convert-for-fable/SKILL.md) | `/convert-for-fable:convert-for-fable` checks whether a plan or spec is ready for, and worth, the top-tier Claude model. If it is, it recommends a build route (switch this thread, a fresh thread, a background agent, or a split by phase) and writes a self-contained handoff brief. If not, it says what would change the answer. |
+| [`eli5`](plugins/eli5/skills/eli5/SKILL.md) | `/eli5:eli5` re-explains the previous reply in plain language: one analogy kept up throughout, a cause-and-effect chain, where the analogy breaks, and the original question carried forward so you can still answer it. Written for a smart adult who is new to that technical layer. |
+| [`stepbystep`](plugins/stepbystep/skills/stepbystep/SKILL.md) | `/stepbystep:stepbystep` turns the next stage of a build, deploy, install or migration into a short numbered list of things you do: one action per step, the exact thing to paste and where, what you should see, and the safety step before anything risky. It writes instructions and does not run them. |
 | [`lay-foundations`](plugins/lay-foundations/skills/lay-foundations/README.md) | `/lay-foundations:lay-foundations check` reads a git project and answers one question: could a stranger with a fresh machine and only the README get it running in one sitting? A plain bash scan looks for machine paths, host names, secret-shaped strings, undocumented settings and CI tied to a private runner; the skill then reads the code to sort real findings from false alarms, walks the README step by step without running anything, and marks twenty platform layers (tenancy, permissions, audit log, backups, metering and more) as built, seam, missing or not needed. Read-only. Setup mode for new projects is not built yet. |
 
 More coming — each future skill lands as its own plugin in `plugins/`.
@@ -89,6 +97,12 @@ what you're installing:
   `/second-opinion` and `/deep-audit` read a temporary clean checkout (a git
   worktree) and remove it afterwards. `/newthread` writes one handoff file,
   and may update one note if your assistant keeps a memory folder.
+  `/eli5` and `/stepbystep` only write text in the chat. `/convert-for-fable`
+  writes its brief in the chat or to a file outside your repository, and starts
+  a build agent only if you then say go.
+  `/smoke-gate` drives a browser only after you say go, does not submit, send,
+  pay or delete on a live site without a yes for that step (your project's own
+  smoke script included), and stops any local server it started.
   `/adversarial-setup-project` writes one thing, the standards map under
   `docs/architecture/standards/`, on its own branch, and stops before pushing.
 - The `/adversarial` security rows can use optional plugins from the
