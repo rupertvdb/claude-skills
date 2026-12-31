@@ -100,3 +100,11 @@ with Windows line ends; a repo whose own git settings name marker commands
 that must never run, also when a tool the scan starts runs git itself; and
 a repo set up as a partial clone with a missing object, whose remote names a
 marker command that a fetch would run.
+
+Two more groups are generated there. One is a repo with about two thousand
+candidates for a single check, spread over application folders, deploy
+folders, docs, tests, a dot-folder and a baseline file, to prove which fifty
+are shown and that the per-folder counts add up. The other is a set of
+one-workflow repos, each with one SQL migration: one per way of starting a
+database in CI that the scan knows, and one per near miss that must not
+count as starting a database.

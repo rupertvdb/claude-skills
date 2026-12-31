@@ -39,12 +39,20 @@
 #   INFO     <key> <value>
 #   FINDING  <check> <file> <line> <matched text, secrets masked>
 #   CHECK    <check> <ran|not-checked|off> <total findings> <shown> <note>
+#   COUNT    <check> <top-level folder> <number of findings there>
 #   HINT     <pack> <file> <line> <text>      (signs that a pack may apply)
 #   SKIPPED  <what> <count> <why>             (things the scan did not read)
 #   DONE     <total findings> <checks not fully run> <SKIPPED lines>
 # The DONE line is always the last line of a scan that finished. Output with
 # no DONE line comes from a scan that was stopped or failed: none of it is a
 # result, and it must be treated as "not checked".
+# A check with more than 50 findings prints 50 of them, chosen so that the
+# list is useful: application code first, then build, deploy and config
+# files, then CI, docs, tests, dot-folders, and generated or baseline files
+# last; at most 5 from one file while other files still have some; and turn
+# by turn across top-level folders. COUNT lines then give the number of
+# findings per top-level folder, for all of them, shown or not. Nothing is
+# left out of the totals. The choice is the same on every run.
 # CHECK status: "ran" = the check read everything it could; "partly-checked" =
 # it has findings but could not read some files (see its note); "not-checked"
 # = it could not run at all; "off" = its pack is off. Only "ran" with a total
@@ -61,6 +69,7 @@ export LC_ALL
 
 VERSION=0.1.0
 CAP=50          # findings printed per check; the true total is always printed
+PER_FILE=5      # when a check has more than CAP findings: most shown from one file
 TEXT_MAX=200    # longest matched text printed
 
 # ---------------------------------------------------------------------------
@@ -107,7 +116,6 @@ RE_OVERLAY_IGNORE='^/?\.overlay/?[[:space:]]*$'
 RE_OVERLAY_USE='(^|[^A-Za-z0-9_])\.overlay/'
 
 # ci-runner: a database started in CI
-RE_CI_DATABASE='image:[[:space:]]*["'"'"']?[A-Za-z0-9./_-]*(postgres|postgis|mysql|mariadb|timescale)|docker[ -]compose[^#]* up|(^|[^A-Za-z0-9_])(initdb|createdb|pg_ctl)([^A-Za-z0-9_]|$)'
 
 # pack signs and pack checks
 RE_SQL_CREATE='create[[:space:]]+((global[[:space:]]+|local[[:space:]]+)?(temporary|temp|unlogged)[[:space:]]+)?table'
@@ -684,6 +692,70 @@ FIND=""
 STATUS=ran
 NOTE=""
 
+# pick <find file>: for a check with more than CAP findings. Writes the CAP
+# findings to show to $T/pick.show and "folder<TAB>count" lines, for every
+# finding, to $T/pick.count. One pass; each finding is looked at once or twice.
+pick() {
+  awk -F '\t' -v cap="$CAP" -v perfile="$PER_FILE" -v showfile="$T/pick.show" -v countfile="$T/pick.count" '
+  # 1 application code, 2 build, deploy and config, 3 CI, 4 docs, 5 tests,
+  # 6 dot-folders, 7 generated and baseline files
+  function class(f,   l) {
+    l = tolower(f)
+    if (l ~ /(^|\/)\.secrets\.baseline$/ || l ~ /baseline[^\/]*\.json$/) return 7
+    if (l ~ /\.lock$/ || l ~ /-lock\.(json|ya?ml)$/ || l ~ /(^|\/)(go\.sum|bun\.lockb|npm-shrinkwrap\.json)$/) return 7
+    if (l ~ /\.min\.(js|css)$/ || l ~ /\.(map|snap)$/ || l ~ /(^|\/)(dist|build|node_modules|vendor|third_party)\//) return 7
+    if (l ~ /^\.github\// || l ~ /^\.gitlab-ci\.yml$/ || l ~ /^\.circleci\// || l ~ /^jenkinsfile$/ || l ~ /^azure-pipelines\.yml$/ || l ~ /^bitbucket-pipelines\.yml$/) return 3
+    if (l ~ /(^|\/)\.[^\/]+\//) return 6
+    if (l ~ /(^|\/)(tests?|__tests__|spec|specs|fixtures|testdata)\// || l ~ /(^|\/)test_[^\/]*$/ || l ~ /_test\.[a-z]+$/ || l ~ /\.(test|spec)\.[a-z]+$/) return 5
+    if (l ~ /\.(md|rst|adoc|txt)$/ || l ~ /(^|\/)docs?\//) return 4
+    if (l ~ /(^|\/)(dockerfile[^\/]*|makefile|procfile|[^\/]*\.(ya?ml|toml|ini|cfg|conf|json|tf|sh|env)|\.env[^\/]*)$/) return 2
+    if (l ~ /(^|\/)(deploy|deployment|infra|ops|scripts|config|k8s|helm|terraform|ansible)\//) return 2
+    return 1
+  }
+  function top(f,   i) {
+    if (f == "-") return "(whole repo)"
+    i = index(f, "/")
+    return (i > 0) ? substr(f, 1, i - 1) : "(repo root)"
+  }
+  {
+    n = NR; line[n] = $0; file[n] = $1
+    c = class($1); t = top($1); cl[n] = c
+    if (!(t in total)) torder[++nt] = t
+    total[t]++
+    k = c SUBSEP t
+    if (!(k in qn)) { fl[c, ++nf[c]] = t; qp[k] = 1 }
+    q[k, ++qn[k]] = n
+  }
+  END {
+    picked = 0
+    # first pass: class by class, one finding from each top-level folder in
+    # turn, and no more than "perfile" from any one file
+    for (c = 1; c <= 7 && picked < cap; c++) {
+      more = 1
+      while (more && picked < cap) {
+        more = 0
+        for (j = 1; j <= nf[c] && picked < cap; j++) {
+          k = c SUBSEP fl[c, j]
+          while (qp[k] <= qn[k]) {
+            n = q[k, qp[k]++]
+            if (taken[file[n]] < perfile) { taken[file[n]]++; sel[n] = 1; picked++; more = 1; break }
+          }
+        }
+      }
+    }
+    # second pass: if the list is still short (a few files hold everything),
+    # fill it in the same class order
+    for (c = 1; c <= 7 && picked < cap; c++)
+      for (j = 1; j <= nf[c] && picked < cap; j++) {
+        k = c SUBSEP fl[c, j]
+        for (i = 1; i <= qn[k] && picked < cap; i++) { n = q[k, i]; if (!sel[n]) { sel[n] = 1; picked++ } }
+      }
+    # printed class by class, and in file order inside a class
+    for (c = 1; c <= 7; c++) for (n = 1; n <= NR; n++) if (sel[n] && cl[n] == c) print line[n] > showfile
+    for (i = 1; i <= nt; i++) print torder[i] "\t" total[torder[i]] > countfile
+  }' "$1"
+}
+
 emit() {
   local name=$1 total shown strict=0
   [ "$name" = "secret-shape" ] && strict=1
@@ -694,12 +766,21 @@ emit() {
   fi
   total=$(wc -l < "$FIND" | tr -d ' ')
   shown=$total
-  [ "$shown" -le "$CAP" ] || shown=$CAP
-  if [ "$total" -gt 0 ]; then
-    head -n "$CAP" "$FIND" | mask "$strict" | awk -v c="$name" '{ print "FINDING\t" c "\t" $0 }'
-  fi
   if [ "$total" -gt "$CAP" ]; then
-    NOTE="showing the first $CAP of $total${NOTE:+; $NOTE}"
+    # too many to print: choose which to show, and count them all by folder
+    : > "$T/pick.show"; : > "$T/pick.count"
+    if pick "$FIND" 2>> "$T/stderr"; then
+      shown=$(wc -l < "$T/pick.show" | tr -d ' ')
+      mask "$strict" < "$T/pick.show" | awk -v c="$name" '{ print "FINDING\t" c "\t" $0 }'
+      sort -t "$TAB" -k2,2nr -k1,1 "$T/pick.count" | awk -F '\t' -v c="$name" '{ print "COUNT\t" c "\t" $1 "\t" $2 }'
+      NOTE="showing $shown of $total, application code first and at most $PER_FILE from one file where possible; the COUNT lines give the totals per top-level folder${NOTE:+; $NOTE}"
+    else
+      shown=$CAP
+      head -n "$CAP" "$FIND" | mask "$strict" | awk -v c="$name" '{ print "FINDING\t" c "\t" $0 }'
+      NOTE="showing the first $CAP of $total in file-name order (the step that chooses which to show failed)${NOTE:+; $NOTE}"
+    fi
+  elif [ "$total" -gt 0 ]; then
+    mask "$strict" < "$FIND" | awk -v c="$name" '{ print "FINDING\t" c "\t" $0 }'
   fi
   printf 'CHECK\t%s\t%s\t%s\t%s\t%s\n' "$name" "$STATUS" "$total" "$shown" "$NOTE"
   TOTAL_FINDINGS=$((TOTAL_FINDINGS + total))
@@ -1116,9 +1197,39 @@ check_ci_runner() {
   : > "$T/raw.sqlc"
   search "$T/raw.sqlc" -i -E -e "$RE_SQL_CREATE" -- '*.sql'
   if [ -s "$T/raw.sqlc" ]; then
-    : > "$T/raw.cidb"
-    search "$T/raw.cidb" -E -e "$RE_CI_DATABASE" -- '.github/workflows/*'
-    [ -s "$T/raw.cidb" ] || add .github/workflows - "there are SQL migrations, but no CI job starts a database, so nothing builds the schema from empty"
+    # Signs that a workflow starts a database: a services image, docker run,
+    # docker compose up, or a database installed or started as a package.
+    # Lines that end in a backslash are joined first, so a "docker run" that
+    # names its image some lines further down is still seen.
+    : > "$T/ci.db"
+    while IFS= read -r wf; do
+      [ -f "./$wf" ] || continue
+      awk -v dbfile="$T/ci.db" '
+      function sign(s,   l) {
+        l = tolower(s)
+        # services: or a container image
+        if (l ~ /image:[ \t]*["\047]?[a-z0-9.\/_-]*(postgres|postgis|mysql|mariadb|timescale|pgvector)/) return "image"
+        # docker run ... <database image>
+        if (l ~ /docker[ \t]+(container[ \t]+)?run[ \t]/ && l ~ /(^|[ \t\/"\047=])(postgres|postgis|mysql|mariadb|timescale|timescaledb|pgvector)([:@ \t"\047]|$)/) return "docker run"
+        # docker compose up
+        if (l ~ /docker[ -]compose([ \t]|$)/ && l ~ /[ \t]up([ \t]|$)/) return "compose"
+        # installed as a package (the server, not only the client)
+        if (l ~ /(apt|apt-get|dnf|yum|apk|brew|choco)[ \t]+(-[a-z-]+[ \t]+)*(install|add)[ \t]/ && l ~ /[ \t](postgresql(@?[0-9.]+)?|postgresql-server|postgresql-[0-9]+|mysql-server|mariadb-server|mariadb|mysql)([ \t]|$)/) return "package"
+        # started as a service, or made by hand
+        if (l ~ /(systemctl|service)[ \t]+(start[ \t]+)?(postgresql|mysql|mysqld|mariadb)/ || l ~ /brew[ \t]+services[ \t]+start[ \t]+(postgresql|mysql|mariadb)/) return "service"
+        if (l ~ /(^|[^a-z0-9_])(initdb|createdb|pg_ctl|pg_ctlcluster)([^a-z0-9_]|$)/) return "service"
+        return ""
+      }
+      { sub(/\r$/, "") }
+      /^[ \t]*#/ { next }
+      {
+        if (held != "") { sub(/^[ \t]+/, ""); $0 = held " " $0; held = "" }
+        if ($0 ~ /\\[ \t]*$/) { sub(/\\[ \t]*$/, ""); held = $0; next }
+        if (sign($0) != "") print sign($0) >> dbfile
+      }
+      END { if (held != "" && sign(held) != "") print sign(held) >> dbfile }' < "./$wf" 2>> "$T/stderr" || SEARCH_FAILED=1
+    done < "$T/workflows"
+    [ -s "$T/ci.db" ] || add .github/workflows - "SQL migrations exist, but found no sign that a CI job starts a database (a services image, docker run, compose up, or a database package), so perhaps nothing builds the schema from empty"
   fi
 }
 
@@ -1182,7 +1293,7 @@ sql_analyse() {
     : > "$T/raw.orm"
     search "$T/raw.orm" -E -e "$RE_ORM_MIGRATION" -- .
     if [ -s "$T/raw.orm" ]; then
-      SQL_NOTE="migrations found in a tool's own format, not SQL; the scan only understands SQL migrations for Postgres"
+      SQL_NOTE="migrations found in a tool's own format, not SQL (for example Alembic, or another tool's Python or JavaScript migration files); the scan only understands SQL migrations for Postgres, so no table was checked"
     else
       SQL_NOTE="no SQL migrations found (no tracked .sql file creates a table)"
     fi
@@ -1426,7 +1537,7 @@ sql_check() {
     return 0
   fi
   awk -F '\t' -v c="$1" '$1 == c { print $2 "\t" $3 "\t" $4 }' "$T/sql.find" >> "$FIND"
-  NOTE="read as Postgres SQL; migrations in any other format were not read"
+  NOTE="read as Postgres SQL; migrations in any other format (for example Alembic or another tool's own files) were not read"
   if [ "$SQL_UNREAD" -gt 0 ]; then
     STATUS=partly-checked
     NOTE="$SQL_UNREAD SQL file(s) could not be read, so tables in them were not checked (see the SKIPPED sql-files line); $NOTE"

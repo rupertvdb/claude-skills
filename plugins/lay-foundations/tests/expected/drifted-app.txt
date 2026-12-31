@@ -5,7 +5,7 @@ CHECK	secret-file	ran	0
 CHECK	secret-shape	ran	0
 CHECK	env-undocumented	ran	0
 CHECK	outside-import	ran	0
-FINDING	ci-runner	.github/workflows	-	there are SQL migrations, but no CI job starts a database, so nothing builds the schema from empty
+FINDING	ci-runner	.github/workflows	-	SQL migrations exist, but found no sign that a CI job starts a database (a services image, docker run, compose up, or a database package), so perhaps nothing builds the schema from empty
 CHECK	ci-runner	ran	1
 CHECK	overlay	ran	0
 CHECK	private-terms	not-checked	0

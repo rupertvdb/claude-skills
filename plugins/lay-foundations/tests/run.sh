@@ -301,10 +301,123 @@ done > "$WORK/many/notes/many_paths.py"
 repo many
 bash "$SCAN" "$WORK/many" --secret-scanner builtin > "$WORK/many.out" 2> /dev/null
 shown=$(count '^FINDING	hard-path' "$WORK/many.out")
-if [ "$shown" = "50" ] && grep -q "^CHECK	hard-path	ran	60	50	showing the first 50 of 60" "$WORK/many.out"; then
-  ok "cap: 50 findings printed, true total of 60 reported"
+if [ "$shown" = "50" ] && grep -q "^CHECK	hard-path	ran	60	50	showing 50 of 60" "$WORK/many.out" \
+  && grep -q "^COUNT	hard-path	notes	60$" "$WORK/many.out"; then
+  ok "cap: 50 findings printed, true total of 60 reported (one file holds them all, so it fills the list)"
 else
   bad "cap: expected 50 printed and a total of 60, got $shown printed"
+fi
+
+# Which 50 are shown when there are thousands. A generated repo: a little
+# application code, and far more in deploy files, docs, tests, a dot-folder
+# and a baseline file. File-name order would show only the dot-folder.
+mkdir -p "$WORK/big/.tooling" "$WORK/big/docs" "$WORK/big/app" "$WORK/big/services" "$WORK/big/tests" "$WORK/big/deploy" "$WORK/big/infra"
+(
+  cd "$WORK/big" || exit 1
+  awk 'BEGIN {
+    # folder, files, lines in each
+    spec[1] = ".tooling 4 100 py"; spec[2] = "docs 4 100 md"; spec[3] = "tests 4 100 py"
+    spec[4] = "deploy 5 80 sh"; spec[5] = "infra 5 80 sh"; spec[6] = "app 4 5 py"; spec[7] = "services 2 5 py"
+    for (k = 1; k <= 7; k++) {
+      split(spec[k], a, " ")
+      for (f = 1; f <= a[2]; f++) {
+        fn = a[1] "/part_" f "." a[4]
+        for (l = 1; l <= a[3]; l++) print "DIR_" l "=\"/Users/sam/" a[1] "-" f "-" l "\"" > fn
+        close(fn)
+      }
+    }
+    for (l = 1; l <= 70; l++) print "\"/Users/sam/base-" l "\"" > ".secrets.baseline"
+  }'
+)
+repo big
+bash "$SCAN" "$WORK/big" --secret-scanner builtin > "$WORK/big.out" 2> /dev/null
+bash "$SCAN" "$WORK/big" --secret-scanner builtin > "$WORK/big2.out" 2> /dev/null
+grep "^FINDING	hard-path" "$WORK/big.out" | cut -f 3 > "$WORK/big.files"
+in_top() { grep -c "^$1/" "$WORK/big.files" || true; }
+if grep -q "^CHECK	hard-path	ran	2100	50	showing 50 of 2100" "$WORK/big.out" \
+  && [ "$(in_top app)" = "20" ] && [ "$(in_top services)" = "10" ] \
+  && [ "$(in_top '\.tooling')" = "0" ] && [ "$(in_top docs)" = "0" ] && [ "$(in_top tests)" = "0" ] \
+  && [ "$(grep -c 'secrets.baseline' "$WORK/big.files" || true)" = "0" ] \
+  && [ "$(head -n 1 "$WORK/big.files" | cut -d / -f 1)" = "app" ]; then
+  ok "which 50: all the application code is shown first; docs, tests, the dot-folder and the baseline file wait"
+else
+  bad "which 50: expected the 30 application-code findings first and none from docs, tests, dot-folders or baseline files"
+fi
+if [ "$(in_top deploy)" = "10" ] && [ "$(in_top infra)" = "10" ]; then
+  ok "which 50: the remaining places are shared between the top-level folders of the next kind"
+else
+  bad "which 50: expected 10 from deploy and 10 from infra, got $(in_top deploy) and $(in_top infra)"
+fi
+most=$(sort "$WORK/big.files" | uniq -c | sort -rn | head -n 1 | awk '{ print $1 }')
+if [ "$most" = "5" ]; then
+  ok "which 50: no single file has more than 5 of the places"
+else
+  bad "which 50: one file has $most of the 50 places"
+fi
+sum=$(awk -F '\t' '$1 == "COUNT" && $2 == "hard-path" { n += $4 } END { print n + 0 }' "$WORK/big.out")
+if [ "$sum" = "2100" ] && grep -q "^COUNT	hard-path	.tooling	400$" "$WORK/big.out" \
+  && grep -q "^COUNT	hard-path	(repo root)	70$" "$WORK/big.out" && grep -q "^COUNT	hard-path	app	20$" "$WORK/big.out"; then
+  ok "which 50: the COUNT lines cover every finding and add up to the total"
+else
+  bad "which 50: the COUNT lines add up to $sum, expected 2100"
+fi
+if cmp -s "$WORK/big.out" "$WORK/big2.out"; then
+  ok "which 50: two runs give the same output"
+else
+  bad "which 50: two runs on the same repo gave different output"
+fi
+
+# --- a database started in CI, in each of the ways the scan knows ----------------
+# ci_repo <name>: a repo with one SQL migration; the workflow's run steps are
+# read from stdin.
+ci_repo() {
+  local d=$WORK/$1
+  mkdir -p "$d/migrations" "$d/.github/workflows"
+  printf 'CREATE TABLE things (id uuid PRIMARY KEY);\n' > "$d/migrations/001.sql"
+  {
+    printf 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n'
+    cat
+  } > "$d/.github/workflows/ci.yml"
+  printf '# ci\n' > "$d/README.md"
+  repo "$1"
+  bash "$SCAN" "$d" --secret-scanner builtin > "$WORK/$1.out" 2> /dev/null
+}
+no_db() { grep -q "^FINDING	ci-runner	.*found no sign that a CI job starts a database" "$WORK/$1.out"; }
+STEPS='    steps:\n      - uses: actions/checkout@v4\n'
+# wf <text>: the usual first steps, then the given text (a printf format)
+wf() {
+  # shellcheck disable=SC2059  # the text holds \n escapes on purpose
+  printf "$STEPS$1"
+}
+{ printf '    services:\n      db:\n        image: postgres:16\n'; wf '      - run: make test\n'; } | ci_repo ci-services
+wf '      - run: docker run -d -p 5432:5432 postgres:16\n' | ci_repo ci-run
+wf '      - run: |\n          docker run -d \\\n            --name db \\\n            -e POSTGRES_PASSWORD=ci-only \\\n            ghcr.io/example/postgres:16\n' | ci_repo ci-run-continued
+wf '      - run: docker compose -f compose.ci.yml up -d\n' | ci_repo ci-compose
+wf '      - run: sudo apt-get install -y postgresql\n' | ci_repo ci-package
+wf '      - run: sudo systemctl start postgresql\n' | ci_repo ci-service
+n=0
+for c in ci-services ci-run ci-run-continued ci-compose ci-package ci-service; do
+  if no_db "$c"; then printf '      not recognised: %s\n' "$c"; else n=$((n + 1)); fi
+done
+if [ "$n" -eq 6 ]; then
+  ok "CI database: a services image, docker run (one line and continued), compose up, a package and a service are each recognised"
+else
+  bad "CI database: only $n of 6 ways of starting a database were recognised"
+fi
+# near misses, each alone: none of them starts a database
+n=0
+i=0
+for step in 'docker run --rm alpine sh -c "echo no-postgres-here"' 'docker compose -f compose.ci.yml config' \
+  'sudo apt-get install -y postgresql-client' 'sudo systemctl start nginx' 'echo "image: redis:7"' \
+  'docker build -t app . \\\n            && echo postgres' '# docker run -d postgres:16'; do
+  i=$((i + 1))
+  wf "      - run: |\n          $step\n" | ci_repo "ci-miss-$i"
+  if no_db "ci-miss-$i"; then n=$((n + 1)); else printf '      wrongly taken as a database: near miss %s\n' "$i"; fi
+done
+if [ "$n" -eq 7 ]; then
+  ok "CI database: seven near misses are each still reported as no sign of a database"
+else
+  bad "CI database: only $n of 7 near misses stayed reported"
 fi
 
 # A project that declares no dependencies needs no lock file.

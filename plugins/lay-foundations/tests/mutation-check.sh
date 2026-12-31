@@ -94,6 +94,20 @@ time limit: only the tool itself is stopped, not what it started|s#kill -TERM --
 time limit: a stopped run reads as a full check|s#^        STATUS=partly-checked$##
 time limit: the partial output of a stopped run is kept|s#^      : > "\$T/ds.json"$##;s#^      return 2$#      return 0#
 time limit: any --secret-timeout value is accepted|s#^  ""|\*\[!0-9\]\*|0\*) die "--secret-timeout must.*$#  "") : ;;#
+which 50: every file counts as application code|s#^  function class(f,   l) {$#  function class(f,   l) { return 1#
+which 50: no limit per file|s#if (taken\[file\[n\]\] < perfile)#if (1)#
+which 50: places are not shared between folders|s#picked++; more = 1; break }#picked++; more = 1 }#
+which 50: COUNT lines are not printed|s#^      sort -t "\$TAB" -k2,2nr -k1,1 "\$T/pick.count".*$##
+which 50: the choosing step is skipped|s#^    if pick "\$FIND" 2>> "\$T/stderr"; then$#    if false; then#
+CI database: a services image is not recognised|/# services: or a container image/{n;d;}
+CI database: docker run is not recognised|/# docker run ... <database image>/{n;d;}
+CI database: docker compose up is not recognised|/# docker compose up$/{n;d;}
+CI database: an installed package is not recognised|/# installed as a package/{n;d;}
+CI database: a started service is not recognised|/# started as a service, or made by hand/{n;d;}
+CI database: continued lines are not joined|s#^        if (\$0 ~ /.*held = \$0; next }$##
+CI database: a client-only package counts as a database|s#\[ \\t\](postgresql(@?\[0-9.\]+)?|#[ \\t](postgresql[a-z-]*|#
+CI database: any compose command counts|s# \&\& l ~ /\[ \\t\]up(\[ \\t\]|\$)/) return "compose"#) return "compose"#
+CI database: commented-out lines are read|s#^      /^\[ \\t\]\*\#/ { next }$##
 untracked files are not reported|s#^    skipped untracked-files .*$#    :#
 last line: no DONE line after the checks|s#^printf .DONE.t%s.t%s.t%s.n. "\$TOTAL_FINDINGS".*$##
 interrupted: the message goes wherever output points|s#not checked\\n" >&9; stop_tool; exit 2#not checked\\n"; stop_tool; exit 2#
