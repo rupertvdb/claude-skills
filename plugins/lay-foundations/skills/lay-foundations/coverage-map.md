@@ -41,23 +41,36 @@ with a reason and a date.
 In the readiness file a layer has one of three marks: `built now`, `seam only`
 or `not needed`.
 
-In a check report a layer has one of five marks:
+In a check report a layer, or each part of it, has one of six marks:
 
 | Mark | Meaning | The report must give |
 |---|---|---|
-| Built | The layer exists and the features go through it. | A file and line. |
+| Built | Everything under "built looks like" is there and the features go through it. | A file and line. |
+| Partly built | The layer exists and some features go through it, but part of "built looks like" is absent. | A file and line for what exists, and a named list of what is missing. |
 | Seam | Not built, but there is one marked place where it will plug in. | A file and line, and one sentence on why adding it later would not touch the features. |
 | Missing | Not built and no seam. | What was searched for. |
 | Not needed | The readiness file says so, with a reason and a date. | The line in the readiness file. |
 | Could not tell | The evidence is unclear. | What is unclear. |
 
-No "Built" and no "Seam" without a file and line. "Could not tell" is an honest
-answer and is never rounded up.
+No "Built", "Partly built" or "Seam" without a file and line. "Could not tell"
+is an honest answer and is never rounded up.
+
+"Partly built" exists only in reports. The readiness file keeps its three
+marks: the owner decides whether a partly built layer is recorded as
+`built now` (with what is still missing in the `Reason` column), `seam only`
+or `not needed`. A layer recorded as `built now` that a check finds only
+partly built is reported as drift.
+
+Marks are counted by part: twenty layers, five of them with two parts, is 25
+parts. When parts of a project are in different states (two databases, say),
+a report may split any layer further, one mark per named part.
 
 ## The twenty layers
 
-Four layers have two parts with different defaults (13, 17, 18 and 20). The
-first part is the one that is costly to add later.
+Five layers have two parts with different defaults (13, 14, 17, 18 and 20).
+The first part is the one that is costly to add later, except in layer 14,
+where backup and restore was added as the second part so that the meaning of
+existing readiness files does not change.
 
 | # | Layer | Pack | Default |
 |---|---|---|---|
@@ -74,7 +87,7 @@ first part is the one that is costly to add later.
 | 11 | SSO and MFA | Logins and roles | Seam |
 | 12 | Admin and support console | Logins and roles | Seam |
 | 13 | Observability | Hosted | Logs carrying the organisation id: built now. Alerts and a status page: seam. |
-| 14 | Staging and rollback | Hosted | Seam |
+| 14 | Staging and rollback | Hosted | Staging and rollback: seam. Backup and restore: built now. |
 | 15 | Background jobs | Hosted | Seam |
 | 16 | Notifications | Hosted | Seam |
 | 17 | Metering and billing | Paid and AI | Metering: built now. Billing: seam. |
@@ -141,7 +154,9 @@ first part is the one that is costly to add later.
 - **Built looks like:** the project's written standards cover the basics
   (labels on form fields, keyboard use, contrast, text alternatives), and the
   shared interface components follow them. A project with no user interface
-  marks this "not needed" with that reason.
+  at all (a library, a command-line tool, a service with no screens) marks
+  this "not needed" with that reason; a check may give the same mark, with
+  the same reason, when there is no readiness file.
 - **An acceptable seam:** a short written standard that new screens must
   follow, even if older screens have not been brought up to it.
 - **Evidence to search for:** a standards or contributing document that
@@ -168,7 +183,9 @@ first part is the one that is costly to add later.
 - **Pack:** Customer data. **Default:** built now.
 - **Built looks like:** one organisation's data can be exported and can be
   deleted, by a command or a screen. Backups exist, and a restore has been
-  carried out at least once and written down.
+  carried out at least once and written down. (When the hosted pack is on,
+  backup and restore is marked as the second part of layer 14 and is not
+  marked again here.)
 - **An acceptable seam:** export and delete written as one function per
   organisation that is not yet wired to a screen.
 - **Evidence to search for:** an export and a delete command, route or
@@ -242,14 +259,24 @@ first part is the one that is costly to add later.
 
 ### 14. Staging and rollback
 
-- **Pack:** Hosted. **Default:** seam.
+- **Pack:** Hosted. **Default:** staging and rollback are a seam; backup and
+  restore is built now.
 - **Built looks like:** a second environment receives each release first, and
-  there is a tested way to go back one release.
+  there is a tested way to go back one release. Second part, backup and
+  restore: whatever the service stores is backed up on a schedule, the steps
+  to restore are written down, and a restore has been carried out at least
+  once. This part applies to every hosted project, with or without customer
+  data.
 - **An acceptable seam:** the deploy takes the environment as a setting, and
   releases are built as numbered artefacts, so a staging step can be added in
   the pipeline alone.
+- **An acceptable seam (backup and restore):** none once the service holds
+  anything that cannot be rebuilt from the repo. A service that stores
+  nothing says so and marks the part "not needed".
 - **Evidence to search for:** deploy workflows; environment names in config;
-  release tags or image tags; a rollback note.
+  release tags or image tags; a rollback note; a backup and restore
+  document (the scan's `no-backup-doc` check); a note of a restore that was
+  actually done.
 
 ### 15. Background jobs
 
@@ -336,10 +363,13 @@ Rules:
 3. A `## Layers` section holds one table with exactly these columns:
    `#`, `Layer`, `Mark`, `Second part`, `Reason`, `Date`, `Evidence`. All
    twenty layers are listed, in order, with the names from the table above.
-4. `Mark` is one of `built now`, `seam only`, `not needed`. For the four
-   two-part layers (13, 17, 18, 20) `Mark` is the mark of the first part and
-   `Second part` is the mark of the rest. For every other layer `Second part`
-   is `-`.
+4. `Mark` is one of `built now`, `seam only`, `not needed`. For the five
+   two-part layers (13, 14, 17, 18, 20) `Mark` is the mark of the first part
+   and `Second part` is the mark of the rest. In layer 14 `Mark` is staging
+   and rollback and `Second part` is backup and restore. For every other
+   layer `Second part` is `-`. A file written before layer 14 had two parts
+   has `-` there: a check reads that as "backup and restore: not recorded"
+   and asks the owner.
 5. Every `not needed` has a reason and a date. So does every mark that departs
    from the default. A layer whose pack is off is marked `not needed` with the
    reason `pack off`.

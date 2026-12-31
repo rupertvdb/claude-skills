@@ -54,9 +54,9 @@ The answer comes first.
 |---|---|
 | Verdict line | "A stranger could run this today: yes / no / could not tell", and the first thing that would stop them. |
 | What was checked and what was not | The commit, the packs, which checks could not run and why. Read this before trusting a clean result. |
-| Blockers for a stranger | Ranked by which one they would hit first, each with file, line and a one-line fix. |
+| Blockers | Two lists. "Stops a stranger": what would stop them getting it running, or would be unsafe to hand over, ranked by which they would hit first. "Also to fix before sharing": real, but does not stop them, grouped by cause. |
 | Pack table | Which packs are on, and why. |
-| Layer table | All twenty layers with a mark and the evidence. |
+| Layer table | All twenty layers with a mark and the evidence. Five layers have two parts, so there are 25 marks. |
 | Drift | Where the code and your `READINESS.md` no longer agree. |
 | Decisions for the owner | Questions only you can answer, each with a recommendation. |
 | Counts | How many scan candidates there were, and how many were false alarms. |
@@ -66,6 +66,7 @@ The marks:
 | Mark | Meaning |
 |---|---|
 | Built | It exists and the features go through it. Always with a file and line. |
+| Partly built | It exists and some features go through it, but part is absent. Always with a file and line, and a list of what is missing. |
 | Seam | Not built, but there is one marked place where it will plug in. Always with a file and line, and a sentence on why adding it later would not touch the features. |
 | Missing | Not built and no seam. |
 | Not needed | Your `READINESS.md` says so, with a reason and a date. |
@@ -204,6 +205,7 @@ Output is tab separated, one line each:
 | `INFO <key> <value>` | What is being scanned, which packs, which secret scanner. |
 | `FINDING <check> <file> <line> <text>` | One candidate, with secret-like values and private words masked. |
 | `CHECK <check> <status> <total> <shown> <note>` | One per check. At most 50 findings are printed per check; the true total is always given. |
+| `COUNT <check> <top-level folder> <number>` | Only for a check with more than 50 findings: how many there are in each top-level folder, counting all of them. |
 | `HINT <pack> <file> <line> <text>` | A sign that a pack may apply. |
 | `SKIPPED <what> <count> <why>` | Files the scan did not read. |
 | `DONE <findings> <checks not fully run> <SKIPPED lines>` | The last line of a scan that finished. |
@@ -211,6 +213,14 @@ Output is tab separated, one line each:
 A check's status is `ran`, `partly-checked` (some files could not be read),
 `not-checked` (it could not run) or `off` (its pack is off). Only `ran` with
 a total of 0 means the check found nothing.
+
+When a check has more than 50 findings, the 50 shown are chosen, not just the
+first 50 by file name: application code first, then build, deploy and config
+files, then CI, docs, tests, dot-folders, and generated or baseline files
+(lock files, minified files, `.secrets.baseline`) last. No file gets more
+than 5 of the places while other files still have findings, and top-level
+folders take turns. Nothing is left out of the totals, and the choice is the
+same on every run.
 
 Exit status 0 means the scan ran; 2 means it could not run, which is "not
 checked", never "clean". A repo with no tracked files gives exit status 2 and
@@ -273,7 +283,7 @@ What is **not** protected:
 | `secret-shape` | Core | Strings shaped like well-known keys and tokens |
 | `env-undocumented` | Core | Environment variables the code reads that the example env file does not list |
 | `outside-import` | Core | A relative path that climbs above the repo root, a symlink pointing out |
-| `ci-runner` | Core | CI jobs tied to a self-hosted runner; no job from a clean checkout; migrations with no database in CI |
+| `ci-runner` | Core | CI jobs tied to a self-hosted runner; no job from a clean checkout; migrations with no sign of a database started in CI (a services image, `docker run`, `docker compose up`, or a database package) |
 | `overlay` | Core | `.overlay/` tracked, not ignored, or needed by a tracked file |
 | `private-terms` | Core | Words from your `.private-terms` file in tracked files |
 | `table-no-org` | Customer data | A table with no organisation column |

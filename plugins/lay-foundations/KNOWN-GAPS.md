@@ -17,6 +17,14 @@ not see something.
 | Table checks | SQL written for MySQL or SQLite. Every tracked `.sql` file is read as Postgres, with no warning, and the results can be wrong both ways. |
 | Table checks | `CREATE TABLE ... OF type` and other forms with no column list are reported as "could not be read" instead of being understood. |
 
+| Table checks | Migrations that are not SQL files: Alembic and other Python migrations, and any tool's own JavaScript or Ruby migration files. The check's note says so. A project that keeps its schema only in such files gets "not checked" for every table check. |
+| Table checks | When several SQL files could not be read, only the first three are named in the `SKIPPED sql-files` line; the rest are counted ("and N more"). |
+| `env-undocumented` | Settings declared as fields of a settings class (a class whose field names are read from the environment by a library) are not seen as environment reads. |
+| `scattered-permission` | A chat message role (`role == "user"`, `role == "assistant"` in code that talks to an AI model) is counted as a permission test. |
+| `secret-shape` | A secret that only the masking recognises (a Bearer value, a webhook path, a key-like query value) on a line found by `hard-host` is masked there but is not listed as a `secret-shape` finding. |
+| `secret-shape` | `detect-secrets` rarely finishes inside the default 60 seconds on a repo of several thousand files. The scan then says so and uses the built-in list; a longer `--secret-timeout` is the way to get the full scan. |
+| `ci-runner` | Whether CI starts a database is a guess from text: a services image, `docker run`, `docker compose up`, a database package installed or started. A database started any other way (a custom action, a script in the repo) is reported as "found no sign". |
+
 ## Masking
 
 - Masking is text matching. A secret in a form the scan does not know is

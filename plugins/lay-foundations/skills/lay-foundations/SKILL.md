@@ -126,7 +126,8 @@ question in this skill.
 - If the code shows nothing either way, say so, and recommend the answer that
   keeps the pack off, with the reason that nothing was found.
 - Never decide a pack silently. A pack is on or off only because the user said
-  so, or because `READINESS.md` says so.
+  so, or because `READINESS.md` says so. (The one exception, a run with
+  nobody to answer, is set out under "When nobody is there to answer".)
 - "Yes", "no", or a correction is an answer. Silence, "whatever you think" or
   a change of subject is not. Ask once more, plainly. If the user still hands
   the choice back, use your recommendation and mark that pack "assumed, not
@@ -147,7 +148,9 @@ bash <this skill's folder>/scan.sh <repo root> --packs <list>
 
 `<list>` is comma separated from `customer-data`, `logins`, `hosted`,
 `paid-ai`, or `none`. Run the script as it is. Do not copy it into the project
-and do not change it.
+and do not change it. If a scan with exactly these packs was already run in
+this session (the look-first scan of step 2, when every pack is off), use
+that output and do not run it again.
 
 Reading its output (tab separated):
 
@@ -165,20 +168,27 @@ Reading its output (tab separated):
   status is one of:
   - `ran`: the check read everything it could. Only `ran` with a total of 0
     means the check found nothing.
-  - `partly-checked`: it could not read some files (the note says which). Its
-    findings stand, and its silence about the unread files means nothing.
+  - `partly-checked`: it could not read some files, or a tool it uses was
+    stopped (the note says which). Its findings stand, and its silence about
+    the rest means nothing.
   - `not-checked`: it could not run. The note says why.
   - `off`: its pack is off.
 
-  When the total is larger than the number shown, the report gives the total
-  and says that the candidates past the first 50 were not looked at.
+  When the total is larger than the number shown (more than 50), the scan
+  shows 50 chosen so that application code comes first, with at most 5 from
+  one file where it can. The report gives the total and says that only the
+  50 shown were judged.
+- `COUNT <check> <top-level folder> <number>`: printed only for a check with
+  more than 50 candidates. One line per top-level folder, covering all the
+  candidates, shown or not. Report these totals, and use them to decide
+  which folders to open (step 4a).
 - `HINT <pack> <file> <line> <text>`: a sign that a pack may apply. Not a
   finding. A hint that reads "not checked: a search command failed" means the
   scan could not look; it does not mean there is no sign.
 - `SKIPPED <what> <count> <why>`: files the scan did not read: untracked
   files, binary files, files left out of a sparse checkout, files with a
-  newline or tab in the name, SQL files it could not follow. Every `SKIPPED` line goes into the report under "What was
-  checked and what was not".
+  newline or tab in the name, SQL files it could not follow. Every `SKIPPED`
+  line goes into the report under "What was checked and what was not".
 - `DONE <findings> <checks not fully run> <SKIPPED lines>`: always the last
   line of a scan that finished. **If the output does not end with a `DONE`
   line, the scan did not finish** (it was stopped, or it failed part way).
@@ -216,6 +226,10 @@ alarms: a path inside a test fixture, a host name in a comment about the past,
 a path that only exists inside a container image, an example value. Only real
 ones reach the report. Count the false alarms and list them if asked.
 
+When a check has `COUNT` lines, use them to choose what to open: start with
+the folders that hold application code, and say in the report how many
+candidates each top-level folder holds and which folders you did not open.
+
 **4b. The paper walk.** This is the clean-machine test, done by reading. Follow
 the README as a stranger would, one step at a time, without running anything.
 For every step ask:
@@ -226,31 +240,63 @@ For every step ask:
   get the value?
 - Does the step need a person, a private server, or an account the README does
   not explain?
+- Would the command do what the README promises? A command that runs without
+  error but does not do the promised thing (it starts another app, or skips
+  the database it says it sets up) fails the step.
 
 The walk stops being "passable" at the first step a stranger could not
-complete. Keep going and list the later ones too. If there is no README, the
-walk fails at step zero.
+complete. Keep going and list the later ones too.
 
-**4c. Layer marks.** For each of the twenty layers in `coverage-map.md`, give
-one mark. Use the map's "built looks like", "acceptable seam" and "evidence to
-search for" for each layer. Read only what the scan and the map point to.
+If there is no README, the walk fails at step zero. Say so, then carry on
+with the setup guide the repo points to (a docs index, a CONTRIBUTING file, a
+setup script with comments) and name the one you used. If there is none, say
+"no setup guide found" and stop the walk there.
+
+**4c. Layer marks.** For each layer in `coverage-map.md`, give one mark. Use
+the map's "built looks like", "acceptable seam" and "evidence to search for".
+Read only what the scan and the map point to.
 
 | Mark | Meaning | Needs |
 |---|---|---|
-| Built | The layer exists and the features go through it. | A cited file and line. |
+| Built | Everything in "built looks like" is there and the features go through it. | A cited file and line. |
+| Partly built | The layer exists and some features go through it, but part of "built looks like" is absent. | A cited file and line for what exists, and a named list of what is missing. |
 | Seam | Not built, but there is one marked place where it will plug in. | A cited file and line, and one sentence on why adding it later would not touch the features. |
 | Missing | Not built and no seam. | What was searched for. |
 | Not needed | `READINESS.md` says so, with reason and date. | The line in `READINESS.md`. |
 | Could not tell | The evidence is unclear. | What is unclear. |
 
+Choosing between the first four, with the permissions layer as the example:
+
+- **Built:** one `can()` function, and every route calls it.
+- **Partly built:** the `can()` function exists and most routes call it, but
+  two route files still test the role by hand. Name the two files.
+- **Seam:** no `can()` yet, but every route already goes through one
+  decorator where it could be added.
+- **Missing:** role tests are written in each route and nothing gathers them.
+
 Hard rules:
 
-- No "Built" and no "Seam" without a cited file and line that you opened.
+- No "Built", "Partly built" or "Seam" without a cited file and line that you
+  opened. "Partly built" is never a polite "Built": it always lists what is
+  missing.
 - "Could not tell" is an honest answer. Never round it up.
+- **Marks are given by part.** The two-part layers (13, 14, 17, 18 and 20)
+  get a mark for each part, so a full report has 25 marks, and the count in
+  the report says "25 parts". When parts of the project are in different
+  states (two databases, an old and a new service), any layer may be split
+  the same way: one mark per named part, and each extra part adds one to the
+  count.
 - A layer whose pack is off is "Not needed" only when `READINESS.md` records
   it. With no `READINESS.md`, show it as "Not needed (pack off, by your answer
   today)".
-- For the two-part layers (13, 17, 18 and 20) give a mark to each part.
+- With no `READINESS.md`, a part whose default in the map is "not needed yet"
+  is shown as "Not needed yet (map default, not recorded)" unless the code
+  shows it is built.
+- Accessibility (layer 5) may be marked "Not needed" when the project has no
+  user interface at all. Give that as the reason, and say what you looked
+  for.
+- Backup and restore is the second part of layer 14 whenever the hosted pack
+  is on, whether or not the customer-data pack is on.
 - If a layer could not be covered because the repo is too large to read, say
   so. Do not guess.
 
@@ -261,12 +307,26 @@ Only when `READINESS.md` exists. Compare your marks with it and look for:
 - a pack marked off that the code now seems to need (the file says "no
   customer data" and a table with customer columns has appeared; the scan's
   `HINT` lines help here);
-- a layer recorded as built or seam that you could not find;
+- a layer recorded as `built now` or `seam only` that you could not find;
+- a layer recorded as `built now` that is only partly built: report it as
+  "recorded as built now, found partly built", with the list of what is
+  missing;
 - a "not needed" whose reason no longer holds (the reason says "no outside
-  users yet" and the README now invites them).
+  users yet" and the README now invites them);
+- a two-part layer with no mark for its second part (an older file with `-`
+  for backup and restore in layer 14): report it as "not recorded".
 
 Each one is reported as a **decision for the owner**, not as a fault and not
 as something to fix automatically.
+
+**A pack that is off but looks needed.** Say what you saw, with file and
+line, and ask: "The readiness file says this pack is off. Shall I scan again
+with it on, so the report shows what that would find? Nothing is changed. I
+recommend yes." On a yes, run the scan again with that pack added and use
+the result in the report under the heading "extra scan, pack still recorded
+as off". Never edit the readiness file for this. If nobody is there to
+answer, run the extra scan anyway (it is read-only) under the same heading.
+Skip the second scan when the first one already ran with the same packs.
 
 ### Step 6: the report
 
@@ -278,30 +338,42 @@ The report goes into the chat. Use this order, so the answer comes first.
    uncommitted changes; the packs; the sentence "Nothing was run. This is a
    read-only check."; which secret scanner was used; any check that was not
    run or only partly run, with its reason; every `SKIPPED` line (untracked
-   files, binary files, SQL files that could not be read); any check with more
-   than 50 candidates, where the rest were not judged; any layer not covered;
-   which kinds of file the scan
-   understood (for example "SQL migrations: read. CI: GitHub Actions
-   workflows read.").
-3. **Blockers for a stranger**, ranked by which one they would hit first. Each
-   with file and line, and a one-line fix.
+   files, binary files, SQL files that could not be read); for any check
+   with more than 50 candidates, the totals per top-level folder from its
+   `COUNT` lines and the sentence that only the 50 shown were judged; any
+   layer not covered; which kinds of file the scan understood (for example
+   "SQL migrations: read. CI: GitHub Actions workflows read.").
+3. **Blockers.** A blocker is something that stops a stranger getting the
+   project running from the README, or that would be unsafe to hand over (a
+   real secret, a tracked private file). Two lists:
+   - **Stops a stranger:** ranked by which one they would hit first. Each
+     with its location and a one-line fix.
+   - **Also to fix before sharing:** real, but it does not stop them.
+     Grouped by cause: twelve lines with the same cause are one entry, with
+     the cause, the fix and the list of locations.
+
+   A finding with no line number is cited by its file, or as "repo root"
+   when it is about the whole repo (a missing licence).
 4. **Pack table:** pack, on or off, why.
-5. **Layer table:** all twenty layers, mark, evidence, one-line note.
+5. **Layer table:** every layer and part, mark, evidence, one-line note.
 6. **Drift against `READINESS.md`**, if the file exists.
 7. **Decisions for the owner:** layers marked "not needed" or "seam" that the
    check thinks are now due, and any answer given against the evidence. Each
    as a question with a recommendation.
-8. **Counts:** scan candidates, confirmed, false alarms.
+8. **Counts:** scan candidates, confirmed, false alarms; and, as a separate
+   number, findings made by reading (the paper walk and the layer marks)
+   that the scan did not raise.
 
 Rules for the report:
 
 - Plain words throughout.
-- No scores and no percentages. A count of marks is fine ("14 built, 3 seam, 2
-  missing, 1 could not tell"). A single readiness figure would claim a precision
-  this check does not have.
-- The verdict is "yes" only when the paper walk passes end to end and no
-  confirmed blocker remains. It is "could not tell" when the walk depends on
-  something that reading cannot settle. Say what.
+- No scores and no percentages. A count of marks is fine ("of 25 parts: 14
+  built, 3 partly built, 4 seam, 2 missing, 1 not needed, 1 could not
+  tell"). A single readiness figure would claim a precision this check does
+  not have.
+- The verdict is "yes" only when the paper walk passes end to end and nothing
+  is left under "Stops a stranger". It is "could not tell" when the walk
+  depends on something that reading cannot settle. Say what.
 - Do not soften a "no". Do not add praise.
 - Keep masked values masked.
 
@@ -316,16 +388,32 @@ Only when the project had no `READINESS.md`. After the report, offer once:
 these findings? It is the only file I would write."
 
 - Write it only on an explicit yes. "Maybe", "later" or silence is a no.
-- Use the exact format in `coverage-map.md`. Fill the pack table from the
-  user's answers. Fill the layer table from the marks: Built becomes
-  `built now`, Seam becomes `seam only`. For Missing and Could not tell, do
-  not invent a mark: ask the owner, one layer at a time, each with a
-  recommendation, whether it is to be `built now` (and is so far not), a
-  `seam only`, or `not needed` with a reason.
+- Use the exact format in `coverage-map.md`, which has three marks only.
+  Fill the pack table from the user's answers. Fill the layer table from the
+  marks: Built becomes `built now`, Seam becomes `seam only`.
+- Partly built, Missing and Could not tell have no mark of their own in the
+  file. Never write Partly built as `built now` on your own. Ask the owner,
+  one layer at a time, each with a recommendation, whether it is to be
+  `built now` (and is so far not, or not fully), `seam only`, or
+  `not needed` with a reason. For Partly built, put the list of what is
+  missing in the `Reason` column.
 - Write nothing else, and do not commit it. Say where the file is.
 
 If the project already has a `READINESS.md`, do not offer to rewrite it. Drift
 is the owner's to resolve.
+
+## When nobody is there to answer
+
+Some runs have no person to ask (a scheduled run, a run handed to another
+agent). Then:
+
+- Packs: use your recommendation for each, and mark every pack in the report
+  "assumed, not confirmed", with the evidence.
+- A pack that is off but looks needed: run the extra scan (step 5).
+- Never write `READINESS.md`. Say in the report that the offer was not made
+  because nobody could answer.
+- Say in the "What was checked" section: "Nobody was available to answer;
+  the pack choices below are assumed, not confirmed."
 
 ## Common mistakes
 
@@ -341,4 +429,6 @@ is the owner's to resolve.
 | Running `git status` or `git log` in the project to "have a look" | Use `scan.sh --info`. The project's own git settings can run commands. |
 | Copying a secret or a private word from an opened file into the report | Quote the masked text the scan printed. |
 | Offering to fix what was found | One line on what the fix would be, per blocker. Nothing more. |
-| A readiness score | A count of marks, and the verdict line. |
+| A readiness score | A count of marks by part, and the verdict line. |
+| Calling a layer Built when part of it is absent | Partly built, with the list of what is missing. |
+| Writing "no CI job starts a database" as a fact | The scan says "found no sign". Open the workflows and check. |
