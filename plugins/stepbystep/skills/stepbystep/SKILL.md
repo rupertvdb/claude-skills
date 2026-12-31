@@ -36,7 +36,8 @@ If extra text follows (`/stepbystep the server install`), cover only that part. 
 - One action per step. If a step contains "and then", split it.
 - Say **why** in a few words when a step looks pointless or skipping it would be risky ("this saves a copy first so we can undo").
 - No preamble, and do not re-explain the design. They have seen it.
-- No `<placeholder>` values in paste blocks (a shell reads `<id>` as a file redirect). If a later step needs a value an earlier step finds, either capture it into a shell variable inside the same block, or stop the list at the step that finds it and say "paste me the output and I will write the rest".
+- **No placeholders in anything they could paste.** This covers code blocks and commands inside a sentence, and every form: `<id>`, `<the folder from step 1>`, `YOUR_PATH`, `PUT_X_HERE`, `/path/to/app`, `...`. People paste blocks as they are, and a shell reads `<id>` as a file redirect. If a command needs a value nobody has yet, do one of two things: capture it into a shell variable inside the same block, or stop the list at the step that finds it, describe the next step in words with no command, and say "paste me the output and I will write the rest". An optional or "if you are not sure" command follows the same rule.
+- **Last check before sending:** reread every command in the reply, inline ones included. If one needs editing before it would run, take it out.
 - Write for a smart generalist who is hazy on this technical layer, not for a child.
 
 ## Before handing the steps over
