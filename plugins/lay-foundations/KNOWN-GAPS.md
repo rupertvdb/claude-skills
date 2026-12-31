@@ -3,8 +3,7 @@
 Things the scan (`skills/lay-foundations/scan.sh`) is known to miss or get
 wrong, kept here as follow-ups. None of them makes the scan report a check as
 clean when it could not run; each one is a case where a check runs and does
-not see something. The one to watch is `no-row-security`: its 0 can hide
-tables it skipped (see its row below).
+not see something.
 
 ## Checks that miss a form or report too much
 
@@ -24,7 +23,7 @@ tables it skipped (see its row below).
 | `secret-shape` | A secret that only the masking recognises (a Bearer value, a webhook path, a key-like query value) on a line found by `hard-host` is masked there but is not listed as a `secret-shape` finding. |
 | `secret-shape` | `detect-secrets` rarely finishes inside the default 60 seconds on a repo of several thousand files. The scan then says so and uses the built-in list; a longer `--secret-timeout` is the way to get the full scan. |
 | `ci-runner` | Whether CI starts a database is a guess from text: a services image, `docker run`, `docker compose up`, a database package installed or started. A database started any other way (a custom action, a script in the repo) is reported as "found no sign". |
-| `no-row-security`, `unique-no-org`, `counting-id` | A table with no organisation column is skipped, and the check's note does not say so. If every table lacks the column, all three print `ran` with 0 findings although no table was looked at. Such tables are listed under `table-no-org`; read that list before treating the 0 as a pass. |
+| `no-row-security`, `unique-no-org`, `counting-id` | A table with no organisation column is skipped, because each of these checks needs that column. The note says how many were skipped, and a check that skipped every table says `not-checked`. Whether a skipped table has row-level security is left to the reader. |
 | `table-no-org` | A temporary table (`CREATE TEMP TABLE`) is reported like a real one. |
 | `overlay` | A missing `.overlay/` line in `.gitignore` is reported even when the project has no `.overlay/` folder and may never want one. |
 | `superuser-login` | It runs only when the customer-data pack is on, although an app that logs in as the database superuser is also evidence for the core layer on security basics. |

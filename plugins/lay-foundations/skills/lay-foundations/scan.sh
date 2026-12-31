@@ -1274,6 +1274,8 @@ SQL_DONE=0
 SQL_OK=0
 SQL_NOTE=""
 SQL_UNREAD=0
+SQL_TABLES=0
+SQL_NO_ORG=0
 SQL_MAX_BYTES=10000000   # a .sql file larger than this is not read
 SQL_MAX_STMT=200000      # a single statement longer than this is not read
 # Reads every tracked .sql file once and writes "check<TAB>file<TAB>line<TAB>text"
@@ -1505,7 +1507,9 @@ sql_analyse() {
       if (t ~ /^(schema_migrations|alembic_version|migrations|flyway_schema_history|django_migrations|ar_internal_metadata)$/) continue
       if (t ~ /^knex_migrations/) continue
       if (t ~ /^(orgs?|organi[sz]ations?|tenants?|workspaces?)$/) continue
+      counted++
       if (!hasorg[t]) {
+        noorg++
         print "table-no-org\t" tfile[t] "\t" tline[t] "\ttable " t " has no organisation column (org_id, organisation_id, tenant_id or workspace_id)"
         continue
       }
@@ -1516,13 +1520,16 @@ sql_analyse() {
       }
       if (t in counting) print "counting-id\t" tfile[t] "\t" tline[t] "\ttable " t " uses a counting sequence (column " counting[t] ") where a random id is expected"
     }
+    print "TALLY\t" (counted + 0) "\t" (noorg + 0)
   }' > "$T/sql.out" 2>> "$T/stderr" || SQL_OK=0
   if [ "$SQL_OK" -ne 1 ]; then
     SQL_NOTE="the SQL files could not be read (the reading step failed)"
     return 0
   fi
   awk -F '\t' '$1 == "UNREAD" { print $2 "\t" $3 }' "$T/sql.out" >> "$T/sql.unread"
-  awk -F '\t' '$1 != "UNREAD"' "$T/sql.out" > "$T/sql.find"
+  awk -F '\t' '$1 != "UNREAD" && $1 != "TALLY"' "$T/sql.out" > "$T/sql.find"
+  SQL_TABLES=$(awk -F '\t' '$1 == "TALLY" { print $2 }' "$T/sql.out")
+  SQL_NO_ORG=$(awk -F '\t' '$1 == "TALLY" { print $3 }' "$T/sql.out")
   SQL_UNREAD=$(wc -l < "$T/sql.unread" | tr -d ' ')
   if [ "$SQL_UNREAD" -gt 0 ]; then
     skipped sql-files "$SQL_UNREAD" "SQL files the table checks could not read: $(awk -F '\t' 'NR <= 3 { printf "%s%s (%s)", (NR > 1 ? "; " : ""), $1, $2 } END { if (NR > 3) printf "; and %d more", NR - 3 }' "$T/sql.unread")"
@@ -1544,10 +1551,29 @@ sql_check() {
   fi
 }
 
+# The checks that need an organisation column pass over a table without one.
+# Say so: a silent 0 would read as a pass for tables nobody looked at.
+sql_org_check() {
+  local why were
+  sql_check "$1"
+  [ "$SQL_OK" -eq 1 ] && [ "$SQL_NO_ORG" -gt 0 ] || return 0
+  why="for having no organisation column (table-no-org lists them)"
+  if [ "$SQL_NO_ORG" -eq "$SQL_TABLES" ]; then
+    STATUS=not-checked
+    were="all $SQL_TABLES tables were"
+    [ "$SQL_TABLES" -ne 1 ] || were="the only table was"
+    NOTE="$were skipped $why, so this check looked at none; $NOTE"
+  else
+    were=were
+    [ "$SQL_NO_ORG" -ne 1 ] || were=was
+    NOTE="$SQL_NO_ORG of $SQL_TABLES tables $were skipped $why; $NOTE"
+  fi
+}
+
 check_table_no_org() { sql_check table-no-org; }
-check_no_row_security() { sql_check no-row-security; }
-check_unique_no_org() { sql_check unique-no-org; }
-check_counting_id() { sql_check counting-id; }
+check_no_row_security() { sql_org_check no-row-security; }
+check_unique_no_org() { sql_org_check unique-no-org; }
+check_counting_id() { sql_org_check counting-id; }
 
 check_superuser_login() {
   search "$T/raw.super" -E -e "$RE_SUPERUSER" -- . "${X_LOCK[@]}" "${X_DOCS[@]}"

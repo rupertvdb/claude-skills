@@ -211,8 +211,11 @@ Output is tab separated, one line each:
 | `DONE <findings> <checks not fully run> <SKIPPED lines>` | The last line of a scan that finished. |
 
 A check's status is `ran`, `partly-checked` (some files could not be read),
-`not-checked` (it could not run) or `off` (its pack is off). Only `ran` with
-a total of 0 means the check found nothing.
+`not-checked` (it could not run, or it had to skip everything) or `off` (its
+pack is off). Only `ran` with a total of 0 means the check found nothing.
+`no-row-security`, `unique-no-org` and `counting-id` need an organisation
+column, so they skip a table without one. Their note says how many they
+skipped; if that is every table, they say `not-checked`.
 
 When a check has more than 50 findings, the 50 shown are chosen, not just the
 first 50 by file name: application code first, then build, deploy and config

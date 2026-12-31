@@ -167,11 +167,14 @@ Reading its output (tab separated):
 - `CHECK <check> <status> <total> <shown> <note>`: one line per check. The
   status is one of:
   - `ran`: the check read everything it could. Only `ran` with a total of 0
-    means the check found nothing.
+    means the check found nothing. Even then read the note: when it says "N
+    of M tables were skipped", the 0 covers only the other tables. Give that
+    number in the report, and never call the skipped tables clean.
   - `partly-checked`: it could not read some files, or a tool it uses was
     stopped (the note says which). Its findings stand, and its silence about
     the rest means nothing.
-  - `not-checked`: it could not run. The note says why.
+  - `not-checked`: it could not run, or it had to skip everything it would
+    have looked at. The note says why.
   - `off`: its pack is off.
 
   When the total is larger than the number shown (more than 50), the scan

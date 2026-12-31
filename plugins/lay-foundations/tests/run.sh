@@ -500,6 +500,45 @@ else
   bad "odd file names: expected a SKIPPED odd-file-names line for the name with a newline"
 fi
 
+# --- tables with no organisation column: the checks that skip them say so -------
+# "skipall": every table lacks the column. "skipsome": one table of three does
+# (and tables that never count, such as the migration ledger, are left out).
+mkdir -p "$WORK/skipall/migrations" "$WORK/skipsome/migrations"
+printf 'CREATE TABLE people (id bigserial PRIMARY KEY, email text UNIQUE);\nCREATE TABLE visits (id bigserial PRIMARY KEY);\n' \
+  > "$WORK/skipall/migrations/001.sql"
+{
+  printf 'CREATE TABLE people (id bigserial PRIMARY KEY, email text UNIQUE);\n'
+  for t in things others; do
+    printf 'CREATE TABLE %s (id uuid PRIMARY KEY, org_id uuid NOT NULL);\n' "$t"
+    printf 'ALTER TABLE %s ENABLE ROW LEVEL SECURITY;\nALTER TABLE %s FORCE ROW LEVEL SECURITY;\n' "$t" "$t"
+  done
+  printf 'CREATE TABLE organisations (id uuid PRIMARY KEY);\nCREATE TABLE schema_migrations (version text);\n'
+  printf 'CREATE TABLE gone (id serial PRIMARY KEY);\nDROP TABLE gone;\n'
+} > "$WORK/skipsome/migrations/001.sql"
+for d in skipall skipsome; do
+  printf '# sql\n' > "$WORK/$d/README.md"
+  repo "$d"
+  bash "$SCAN" "$WORK/$d" --packs customer-data --secret-scanner builtin > "$WORK/$d.out" 2> /dev/null
+done
+n=0
+for c in no-row-security unique-no-org counting-id; do
+  grep -q "^CHECK	$c	not-checked	0	0	all 2 tables were skipped" "$WORK/skipall.out" && n=$((n + 1))
+done
+if [ "$n" -eq 3 ] && grep -q "^CHECK	table-no-org	ran	2	2	read as Postgres" "$WORK/skipall.out"; then
+  ok "skipped tables: when every table lacks an organisation column, the three checks that need one say not-checked"
+else
+  bad "skipped tables: expected three not-checked checks naming 2 skipped tables, got $n"
+fi
+n=0
+for c in no-row-security unique-no-org counting-id; do
+  grep -q "^CHECK	$c	ran	0	0	1 of 3 tables was skipped" "$WORK/skipsome.out" && n=$((n + 1))
+done
+if [ "$n" -eq 3 ] && grep -q "^CHECK	table-no-org	ran	1	1	read as Postgres" "$WORK/skipsome.out"; then
+  ok "skipped tables: when some tables lack an organisation column, the note says how many were skipped"
+else
+  bad "skipped tables: expected three notes saying 1 of 3 tables was skipped, got $n"
+fi
+
 # --- SQL the reader cannot follow is reported, never passed over ----------------
 mkdir -p "$WORK/sqlback/migrations"
 printf 'CREATE TABLE things (id uuid PRIMARY KEY, org_id uuid NOT NULL);\nALTER TABLE things ENABLE ROW LEVEL SECURITY;\nALTER TABLE things FORCE ROW LEVEL SECURITY;\n' \

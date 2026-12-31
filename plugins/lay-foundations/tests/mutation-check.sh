@@ -120,6 +120,9 @@ SQL: backstop for one unreadable statement is off|s#!(f in unread) \&\& stm\[f\]
 SQL: a statement with no column list counts as a table|s#^      if (index(rest, "(") == 0) return$##
 SQL: no size limit on a file|s#-gt "\$SQL_MAX_BYTES"#-gt 999999999999#
 SQL: no length limit on a statement|s#if (slen + length(p) > maxstmt)#if (0)#
+SQL: skipped tables are not mentioned|s#^  sql_check "\$1"$#  sql_check "$1"; return 0#
+SQL: a check that skipped every table still says it ran|s#"\$SQL_NO_ORG" -eq "\$SQL_TABLES"#1 -eq 0#
+SQL: tables that never count are in the tally|s#^      if (dropped\[t\]) continue$#      if (dropped[t]) { counted++; continue }#
 SQL: a failing reading step goes unnoticed|s#2>> "\$T/stderr" || SQL_OK=0#2>> "$T/stderr"#
 SQL: DISABLE ROW LEVEL SECURITY is ignored|s#if (rest ~ /disable row level security/) rls\[t\] = 0#if (0) rls[t] = 0#
 SQL: NO FORCE ROW LEVEL SECURITY is ignored|s#if (rest ~ /no force row level security/) force\[t\] = 0#if (0) force[t] = 0#
