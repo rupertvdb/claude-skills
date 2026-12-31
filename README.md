@@ -38,7 +38,7 @@ itself.
 | [`convert-for-fable`](plugins/convert-for-fable/skills/convert-for-fable/SKILL.md) | `/convert-for-fable:convert-for-fable` checks whether a plan or spec is ready for, and worth, the top-tier Claude model. If it is, it recommends a build route (switch this thread, a fresh thread, a background agent, or a split by phase) and writes a self-contained handoff brief. If not, it says what would change the answer. |
 | [`eli5`](plugins/eli5/skills/eli5/SKILL.md) | `/eli5:eli5` re-explains the previous reply in plain language: one analogy kept up throughout, a cause-and-effect chain, where the analogy breaks, and the original question carried forward so you can still answer it. Written for a smart adult who is new to that technical layer. |
 | [`stepbystep`](plugins/stepbystep/skills/stepbystep/SKILL.md) | `/stepbystep:stepbystep` turns the next stage of a build, deploy, install or migration into a short numbered list of things you do: one action per step, the exact thing to paste and where, what you should see, and the safety step before anything risky. It writes instructions and does not run them. |
-| [`lay-foundations`](plugins/lay-foundations/skills/lay-foundations/README.md) | `/lay-foundations:lay-foundations check` reads a git project and answers one question: could a stranger with a fresh machine and only the README get it running in one sitting? A plain bash scan looks for machine paths, host names, secret-shaped strings, undocumented settings and CI tied to a private runner; the skill then reads the code to sort real findings from false alarms, walks the README step by step without running anything, and marks twenty platform layers (tenancy, permissions, audit log, backups, metering and more) as built, seam, missing or not needed. Read-only. Setup mode for new projects is not built yet. |
+| [`lay-foundations`](plugins/lay-foundations/skills/lay-foundations/README.md) | `/lay-foundations:lay-foundations check` reads a git project and answers one question: could a stranger with a fresh machine and only the README get it running in one sitting? A plain bash scan looks for machine paths, host names, secret-shaped strings, undocumented settings and CI tied to a private runner; the skill then reads the code to sort real findings from false alarms, walks the README step by step without running anything, and marks twenty platform layers (tenancy, permissions, audit log, backups, metering and more) as built, partly built, seam, missing or not needed. It never changes your code. Setup mode for new projects is not built yet. |
 
 More coming — each future skill lands as its own plugin in `plugins/`.
 
@@ -85,10 +85,13 @@ what you're installing:
   Claude Code's Workflow tool runs to start the `/ideate` agents;
   [`function_index.py` and `pattern_census.py`](plugins/deep-audit/skills/deep-audit/scripts/),
   two read-only Python scripts (standard library only) that `/deep-audit` runs
-  over a checkout to index functions and count patterns; and
+  over a checkout to index functions and count patterns;
+  [`scan.sh`](plugins/lay-foundations/skills/lay-foundations/scan.sh), a bash
+  script that `/lay-foundations` runs to read your project's tracked files (the
+  test scripts and sample projects beside that skill are never run by it); and
   [`scripts/check-private-terms.sh`](scripts/check-private-terms.sh), a
-  maintainer check that no plugin installs or runs. The first three run only
-  when you use their skill.
+  maintainer check that no plugin installs or runs. All but the last
+  run only when you use their skill.
 - A skill only *instructs* Claude; every action Claude then takes still goes
   through Claude Code's normal permission prompts on your machine.
 - `/adversarial`, `/ideate`, `/second-opinion` and `/deep-audit` are
@@ -97,6 +100,8 @@ what you're installing:
   `/second-opinion` and `/deep-audit` read a temporary clean checkout (a git
   worktree) and remove it afterwards. `/newthread` writes one handoff file,
   and may update one note if your assistant keeps a memory folder.
+  `/lay-foundations` changes nothing in your code; if your project has no
+  `READINESS.md` it offers to write one, and does so only if you say yes.
   `/eli5` and `/stepbystep` only write text in the chat. `/convert-for-fable`
   writes its brief in the chat or to a file outside your repository, and starts
   a build agent only if you then say go.
