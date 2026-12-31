@@ -140,7 +140,7 @@ private words: the list in .overlay/ is not used|s#^elif \[ -f .overlay/.private
 private words: Windows line ends stay on the words|s#tr -d .\\r\\000. < "./\$TERMS_FILE"#cat < "./$TERMS_FILE"#
 private words: every word is searched alone, the list is ignored|s#search "\$T/raw.term" -i -F -f "\$T/terms"#search "$T/raw.term" -i -F -e ZZ_NEVER_ZZ#
 masking: private words are printed by other checks|s#^    t = maskterms(t)$##
-masking: URLs are left as they are|s#^    t = maskurls(t)$##
+masking: URLs are left as they are|s#^    t = maskurls(\$3)$#    t = $3#
 masking: a long key used as the user name of a URL is shown|s#^        else if (length(ui) >= 16) rest = .*$##
 masking: a URL password with a slash in it is shown|s#^        if (c \&\& c < sl \&\& first .*$##
 masking: a port number counts as a password|s#if (c \&\& c < sl \&\& first !~ /^\[^:\]\*:\[0-9\]\*\$/) rest#if (c \&\& c < sl) rest#
