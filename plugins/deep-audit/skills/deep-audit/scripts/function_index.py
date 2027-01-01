@@ -14,6 +14,10 @@ Writes into <dir>:
                         variables/constants) and same-name helpers across files
   hotspots.md           longest and most complex functions, largest files
 
+Functions shorter than --min-lines are kept when they do enough to be worth
+sharing (MIN_TOKENS below), and copies made only of those get their own sections,
+so small copies are seen without burying the big ones.
+
 Python is analysed with the real AST (exact). JavaScript/TypeScript is
 best-effort (regex + brace matching): treat its results as leads, not proof.
 Read-only; standard library only; never executes the code it analyses.
@@ -34,6 +38,11 @@ SKIP_DIRS = {
     ".next", ".mypy_cache", ".pytest_cache", "coverage", ".tox", "site-packages",
 }
 SKIP_PATH_PARTS = ("alembic/versions", "migrations/versions")
+# A short function is judged by how much it does, not by its line count. Below the
+# first number it is a stub or a getter. Below the second, "same shape" means
+# nothing: every one-line wrapper looks like every other.
+MIN_TOKENS = 8
+MIN_TOKENS_NEAR = 20
 TEST_HINTS = ("/tests/", "/test/", "__tests__", "/e2e/", "/fixtures/")
 
 
@@ -138,6 +147,14 @@ def sha(s):
     return hashlib.sha1(s.encode("utf-8", "ignore")).hexdigest()[:12]
 
 
+STRING = re.compile(r"""'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`""")
+
+
+def count_tokens(code):
+    """Words and symbols in a piece of code; a string literal counts as one."""
+    return len(re.findall(r"\w+|[^\w\s]", STRING.sub(" S ", code)))
+
+
 def analyse_py(path, relp, min_lines, out):
     try:
         src = open(path, encoding="utf-8", errors="ignore").read()
@@ -160,7 +177,11 @@ def analyse_py(path, relp, min_lines, out):
         end = getattr(fn, "end_lineno", fn.lineno)
         length = end - fn.lineno + 1
         body = strip_doc(fn)
-        if length < min_lines or not body:
+        if not body:
+            return
+        short = length < min_lines
+        tokens = count_tokens("\n".join(ast.unparse(s) for s in body)) if short else None
+        if short and tokens < MIN_TOKENS:
             return
         shell = make_fn(fn.args, body)
         exact_full = sha(ast.dump(ast.fix_missing_locations(shell)))
@@ -172,7 +193,7 @@ def analyse_py(path, relp, min_lines, out):
         out.append({
             "lang": "py", "file": relp, "line": fn.lineno, "name": fn.name,
             "owner": owner, "length": length, "complexity": complexity(fn),
-            "exact": exact_full, "near": near,
+            "exact": exact_full, "near": near, "short": short, "tokens": tokens,
         })
 
     visit(tree, None)
@@ -223,7 +244,7 @@ def match_brace(src, i):
 
 
 def body_start(src, pos, is_arrow):
-    """Where the function body's '{' is, or -1 (expression-bodied arrows are skipped)."""
+    """Where the function body's '{' is, or -1 (an arrow with no braces: see expression_end)."""
     if is_arrow:
         k = pos
         while k < len(src) and src[k] in " \t\r\n":
@@ -240,6 +261,32 @@ def body_start(src, pos, is_arrow):
     return i if i != -1 and i - k < 200 and src.find(";", k, i) == -1 else -1
 
 
+def expression_end(src, pos):
+    """End of a brace-less arrow body (`=> a + b`): the ';' or line end outside brackets."""
+    depth, j, n = 0, pos, len(src)
+    while j < n:
+        ch = src[j]
+        if ch in "'\"`":
+            m = STRING.match(src, j)
+            if not m:
+                return -1
+            j = m.end()
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth < 0:
+                return j
+        elif depth == 0 and ch in ";,":
+            return j
+        elif depth == 0 and ch == "\n" and src[pos:j].strip():
+            if not re.match(r"\s*(?:[.?:+*%&|<>=-]|/(?![/*]))", src[j:j + 200]):
+                return j
+        j += 1
+    return n
+
+
 def analyse_js(path, relp, min_lines, out):
     try:
         src = open(path, encoding="utf-8", errors="ignore").read()
@@ -252,23 +299,36 @@ def analyse_js(path, relp, min_lines, out):
         start = m.start() + (1 if src[m.start():m.start() + 1] == "\n" else 0)
         if start < covered_until:  # nested inside a function already indexed
             continue
-        i = body_start(src, m.end(), is_arrow=m.group(2) is not None)
-        if i == -1:
+        is_arrow = m.group(2) is not None
+        i = body_start(src, m.end(), is_arrow)
+        if i != -1:
+            j = match_brace(src, i)
+            if j == -1:
+                continue
+            text = src[start:j + 1]
+            body = strip_js(src[i:j + 1])
+        elif is_arrow:
+            j = expression_end(src, m.end())
+            if j == -1:
+                continue
+            text = src[start:j]
+            body = "{ return " + strip_js(src[m.end():j]) + "; }"
+        else:
             continue
-        j = match_brace(src, i)
-        if j == -1:
-            continue
-        text = src[start:j + 1]
         length = text.count("\n") + 1
-        if length < min_lines:
+        short = length < min_lines
+        if i == -1 and not short:  # long brace-less arrows are mostly markup
+            continue
+        tokens = count_tokens(body[1:-1]) if short else None
+        if short and tokens < MIN_TOKENS:
             continue
         covered_until = j
-        body = strip_js(src[i:j + 1])
         branches = len(re.findall(r"\b(if|for|while|catch|case)\b|\?\s|&&|\|\|", text)) + 1
         out.append({
             "lang": "js", "file": relp, "line": src.count("\n", 0, start) + 1,
             "name": name, "owner": None, "length": length, "complexity": branches,
             "exact": sha(body), "near": sha(re.sub(r"\b[A-Za-z_$][\w$]*\b", "x", body)),
+            "short": short, "tokens": tokens,
         })
     return loc
 
@@ -280,7 +340,8 @@ def main():
     ap.add_argument("root")
     ap.add_argument("--out", required=True)
     ap.add_argument("--include-tests", action="store_true")
-    ap.add_argument("--min-lines", type=int, default=6)
+    ap.add_argument("--min-lines", type=int, default=6,
+                    help="shorter functions are listed separately (default 6)")
     ap.add_argument("--top", type=int, default=40)
     a = ap.parse_args()
 
@@ -300,15 +361,21 @@ def main():
     def label(f):
         return f"{f['owner']+'.' if f['owner'] else ''}{f['name']}"
 
+    # Long functions first, so a row cut off at its first few places still names them.
+    funcs.sort(key=lambda f: f["short"])
+
     exact = collections.defaultdict(list)
     for f in funcs:
         exact[f["exact"]].append(f)
     exact_groups = [g for g in exact.values() if len(g) > 1]
-    exact_ids = {id(x) for g in exact_groups for x in g}
+    # A long function whose only exact copies are short ones stays eligible as a near
+    # copy, so adding short functions never hides a pair of long ones.
+    exact_ids = {id(x) for g in exact_groups for x in g
+                 if x["short"] or sum(not y["short"] for y in g) > 1}
 
     near = collections.defaultdict(list)
     for f in funcs:
-        if id(f) not in exact_ids:
+        if id(f) not in exact_ids and (not f["short"] or f["tokens"] >= MIN_TOKENS_NEAR):
             near[f["near"]].append(f)
     near_groups = [g for g in near.values() if len(g) > 1
                    and len({x["exact"] for x in g}) > 1]
@@ -317,35 +384,66 @@ def main():
     for f in funcs:
         if f["owner"] is None and len(f["name"]) > 3 and not f["name"].startswith("__"):
             names[f["name"]].append(f)
-    same_name = [g for g in names.values()
-                 if len({x["file"] for x in g}) >= 3 and len({x["exact"] for x in g}) > 1]
+
+    def reinvented(g):
+        return len({x["file"] for x in g}) >= 3 and len({x["exact"] for x in g}) > 1
+
+    same_name = [g for g in names.values() if reinvented(g)]
+    same_long = [g for g in same_name if reinvented([x for x in g if not x["short"]])]
+    same_short = [g for g in same_name if g not in same_long]
 
     def weight(g):
         return sum(x["length"] for x in g[1:])
 
+    def split(groups):
+        """(groups with a function of --min-lines or more, groups of short ones only)."""
+        ranked = sorted(groups, key=weight, reverse=True)
+        return ([g for g in ranked if not all(x["short"] for x in g)],
+                [g for g in ranked if all(x["short"] for x in g)])
+
+    def exact_rows(groups):
+        return [f"- **{label(g[0])}** x{len(g)}, {g[0]['length']} lines each "
+                f"(~{weight(g)} removable): " + "; ".join(loc(x) for x in g[:8])
+                + (" ..." if len(g) > 8 else "") for g in groups[:a.top]]
+
+    def near_rows(groups):
+        return [f"- x{len(g)}, ~{g[0]['length']} lines: "
+                + "; ".join(f"{label(x)} ({loc(x)})" for x in g[:8])
+                + (" ..." if len(g) > 8 else "") for g in groups[:a.top]]
+
+    exact_long, exact_short = split(exact_groups)
+    near_long, near_short = split(near_groups)
+    n_short = sum(f["short"] for f in funcs)
+
     L = ["# Duplicate and near-duplicate functions\n",
-         f"Indexed {len(funcs)} functions (>= {a.min_lines} lines) in {len(files)} files "
-         f"under `{root}`. Python is exact (AST); JS/TS is best-effort (leads, not proof).\n",
-         "Ranked by lines that could be removed if consolidated.\n",
-         f"## Exact copies ({len(exact_groups)} groups)\n",
+         f"Indexed {len(funcs)} functions in {len(files)} files under `{root}`: "
+         f"{len(funcs) - n_short} of {a.min_lines}+ lines, and {n_short} shorter ones that do "
+         f"enough to be worth sharing. Python is exact (AST); JS/TS is best-effort (leads, "
+         f"not proof).\n",
+         f"Ranked by lines that could be removed if consolidated. At most {a.top} are listed "
+         f"per section; the number in each heading is the full count.\n",
+         f"## Exact copies ({len(exact_long)} groups)\n",
          "Identical bodies (docstrings ignored, names ignored).\n"]
-    for g in sorted(exact_groups, key=weight, reverse=True)[:a.top]:
-        L.append(f"- **{label(g[0])}** x{len(g)}, {g[0]['length']} lines each "
-                 f"(~{weight(g)} removable): " + "; ".join(loc(x) for x in g[:8])
-                 + (" ..." if len(g) > 8 else ""))
-    L.append(f"\n## Near copies ({len(near_groups)} groups)\n")
+    L += exact_rows(exact_long)
+    L.append(f"\n## Near copies ({len(near_long)} groups)\n")
     L.append("Same structure with renamed variables or different literals: the "
              "copy-and-tweak pattern.\n")
-    for g in sorted(near_groups, key=weight, reverse=True)[:a.top]:
-        L.append(f"- x{len(g)}, ~{g[0]['length']} lines: "
-                 + "; ".join(f"{label(x)} ({loc(x)})" for x in g[:8])
-                 + (" ..." if len(g) > 8 else ""))
-    L.append(f"\n## Same-named helper in 3+ files with different bodies ({len(same_name)})\n")
-    L.append("Often a helper re-invented per module (a `_now`, `_slugify`, `_clamp`).\n")
-    for g in sorted(same_name, key=lambda g: len(g), reverse=True)[:a.top]:
-        L.append(f"- **{g[0]['name']}** in {len({x['file'] for x in g})} files, "
-                 f"{len({x['exact'] for x in g})} distinct bodies: "
-                 + "; ".join(loc(x) for x in g[:6]) + (" ..." if len(g) > 6 else ""))
+    L += near_rows(near_long)
+    L.append(f"\n## Short exact copies, under {a.min_lines} lines ({len(exact_short)} groups)\n")
+    L.append("Few lines to remove, but the copies drift apart: a fix lands in one and not "
+             "the others. Check the ones that format, parse or decide something first.\n")
+    L += exact_rows(exact_short)
+    L.append(f"\n## Short near copies, under {a.min_lines} lines ({len(near_short)} groups)\n")
+    L.append("The weakest leads here: short functions can share a shape by chance.\n")
+    L += near_rows(near_short)
+    for title, groups in (("", same_long), (", mostly short", same_short)):
+        L.append(f"\n## Same-named helper in 3+ files with different bodies{title} "
+                 f"({len(groups)})\n")
+        L.append("Often a helper re-invented per module (a `_now`, `_slugify`, `_clamp`).\n")
+        for g in sorted(groups, key=lambda g: len(g), reverse=True)[:a.top]:
+            L.append(f"- **{g[0]['name']}** in {len({x['file'] for x in g})} files, "
+                     f"{len({x['exact'] for x in g})} distinct bodies: "
+                     + "; ".join(loc(x) for x in g[:6]) + (" ..." if len(g) > 6 else ""))
     open(os.path.join(a.out, "duplicates.md"), "w").write("\n".join(L) + "\n")
 
     H = ["# Hotspots\n", f"## Most complex functions (top {a.top})\n",

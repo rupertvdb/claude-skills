@@ -101,7 +101,8 @@ python3 -I <SKILL_DIR>/scripts/function_index.py \
 ```
 
 This writes `duplicates.md` (exact copies, near copies, same-named helpers across
-files), `hotspots.md` (most complex and longest functions, largest files) and
+files; copies under 6 lines are in their own "Short" sections, near ones being
+the weakest leads), `hotspots.md` (most complex and longest functions, largest files) and
 `function-index.json`. It indexes git-tracked files only. Python is exact; JS/TS
 is best-effort (leads, not proof).
 

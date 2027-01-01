@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Rupert's Claude Code skills \u2014 each one an independently installable plugin.",
-    "version": "2.3.1"
+    "version": "2.3.2"
   },
   "plugins": [
     {
@@ -77,7 +77,7 @@
       "name": "deep-audit",
       "source": "./plugins/deep-audit",
       "description": "/deep-audit \u2014 a whole-codebase health and security audit for a codebase built through many AI sessions: indexes every function to find recreated and near-duplicate code, counts 'same job, many ways' patterns, reviews area by area, verifies the top findings, and writes an assessment plus a sequenced remediation plan. Report-only.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": {
         "name": "Rupert (rupertvdb)"
       },
