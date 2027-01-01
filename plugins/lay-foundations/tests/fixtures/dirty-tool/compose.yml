@@ -1,0 +1,7 @@
+# Optional local sync helper.
+services:
+  sync:
+    image: python:3.12-slim
+    command: python -m http.server ${SYNC_LISTEN_PORT}
+    environment:
+      host: files.acme-internal.io

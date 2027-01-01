@@ -1,0 +1,16 @@
+{
+  "name": "lay-foundations",
+  "description": "/lay-foundations check: reads a git project and reports whether a stranger with a fresh machine and only the README could get it running, and which of twenty platform layers (tenancy, permissions, audit log, backups, metering and more) are built, marked for later, missing or deliberately left out. A plain bash scan finds candidates; the skill then reads the code to confirm them. Read-only: it never runs the project and never edits its code.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Rupert (rupertvdb)",
+    "url": "https://github.com/rupertvdb"
+  },
+  "keywords": [
+    "readiness",
+    "portability",
+    "multi-tenant",
+    "foundations",
+    "audit"
+  ]
+}

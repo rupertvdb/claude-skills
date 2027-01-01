@@ -1,0 +1,25 @@
+CHECK	files-present	ran	0
+CHECK	hard-path	ran	0
+CHECK	hard-host	ran	0
+CHECK	secret-file	ran	0
+CHECK	secret-shape	ran	0
+CHECK	env-undocumented	ran	0
+CHECK	outside-import	ran	0
+FINDING	ci-runner	.github/workflows	-	SQL migrations exist, but found no sign that a CI job starts a database (a services image, docker run, compose up, or a database package), so perhaps nothing builds the schema from empty
+CHECK	ci-runner	ran	1
+CHECK	overlay	ran	0
+CHECK	private-terms	not-checked	0
+CHECK	table-no-org	off	0
+CHECK	no-row-security	off	0
+CHECK	unique-no-org	off	0
+CHECK	superuser-login	off	0
+CHECK	counting-id	off	0
+CHECK	scattered-permission	off	0
+FINDING	no-backup-doc	-	-	no documented backup and restore steps
+CHECK	no-backup-doc	ran	1
+CHECK	direct-vendor-call	off	0
+HINT	customer-data	migrations/001_rooms.sql	2	CREATE TABLE rooms (
+HINT	customer-data	migrations/002_customers.sql	2	CREATE TABLE customers (
+HINT	logins	-	-	no sign found
+HINT	hosted	-	-	no sign found
+HINT	paid-ai	-	-	no sign found

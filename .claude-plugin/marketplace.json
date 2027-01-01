@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Rupert's Claude Code skills \u2014 each one an independently installable plugin.",
-    "version": "2.2.2"
+    "version": "2.3.0"
   },
   "plugins": [
     {
@@ -149,6 +149,22 @@
         "deploy",
         "plain-language",
         "workflow"
+      ]
+    },
+    {
+      "name": "lay-foundations",
+      "source": "./plugins/lay-foundations",
+      "description": "/lay-foundations check: reads a git project and reports whether a stranger with a fresh machine and only the README could get it running, and which of twenty platform layers (tenancy, permissions, audit log, backups, metering and more) are built, marked for later, missing or deliberately left out. A plain bash scan finds candidates; the skill then reads the code to confirm them. Read-only: it never runs the project and never edits its code.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Rupert (rupertvdb)"
+      },
+      "keywords": [
+        "readiness",
+        "portability",
+        "multi-tenant",
+        "foundations",
+        "audit"
       ]
     }
   ]

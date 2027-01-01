@@ -1,0 +1,13 @@
+version = 1
+requires-python = ">=3.10"
+
+[[package]]
+name = "click"
+version = "8.1.7"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "notes-tool"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [{ name = "click" }]

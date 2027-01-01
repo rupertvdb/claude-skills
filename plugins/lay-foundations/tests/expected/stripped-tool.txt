@@ -1,0 +1,34 @@
+FINDING	files-present	-	-	no README in the repo root
+FINDING	files-present	-	-	no licence file in the repo root
+FINDING	files-present	-	-	no example env file (such as .env.example); needed if the project reads settings from the environment
+FINDING	files-present	-	-	no tests folder or test files
+FINDING	files-present	-	-	no CI workflow
+FINDING	files-present	-	-	dependencies are declared but there is no lock file (or fully pinned requirements file)
+CHECK	files-present	ran	6
+CHECK	hard-path	ran	0
+CHECK	hard-host	ran	0
+CHECK	secret-file	ran	0
+CHECK	secret-shape	ran	0
+FINDING	env-undocumented	contrib/export.go	10	EXPORT_DIR is read here (1 place) but there is no example env file to list it
+FINDING	env-undocumented	contrib/export.go	11	NOTES_FILE is read here (5 places) but there is no example env file to list it
+FINDING	env-undocumented	contrib/report.rb	3	NOTES_TOKEN is read here (4 places) but there is no example env file to list it
+FINDING	env-undocumented	contrib/sync.js	2	NOTES_API_URL is read here (2 places) but there is no example env file to list it
+FINDING	env-undocumented	compose.yml	5	SYNC_PORT is read here (2 places) but there is no example env file to list it
+CHECK	env-undocumented	ran	5
+CHECK	outside-import	ran	0
+CHECK	ci-runner	not-checked	0
+FINDING	overlay	.gitignore	-	.overlay/ is not listed in .gitignore (matters once private notes are kept there)
+CHECK	overlay	ran	1
+CHECK	private-terms	not-checked	0
+CHECK	table-no-org	off	0
+CHECK	no-row-security	off	0
+CHECK	unique-no-org	off	0
+CHECK	superuser-login	off	0
+CHECK	counting-id	off	0
+CHECK	scattered-permission	off	0
+CHECK	no-backup-doc	off	0
+CHECK	direct-vendor-call	off	0
+HINT	customer-data	-	-	no sign found
+HINT	logins	-	-	no sign found
+HINT	hosted	compose.yml	-	deployment file
+HINT	paid-ai	-	-	no sign found
