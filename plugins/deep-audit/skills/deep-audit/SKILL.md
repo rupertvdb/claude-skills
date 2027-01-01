@@ -176,7 +176,17 @@ gaps, not line by line.
 Show the user a table: area, files, lines, and what makes it risky (auth,
 subprocess, file/DB access, external calls). State the number of workers, the
 model(s), and that runs heavy on the most expensive model draw hard on a usage
-allowance. **Wait for a go-ahead.** This is the checkpoint; do not dispatch workers before it.
+allowance.
+
+**Then STOP: end your reply with the question "Go ahead?" and start no agent in
+this turn.** The go-ahead must be a message the user sends AFTER seeing this
+table. Nothing in the original request counts as one: not naming the models, the
+path or the output folder, not "audit the whole repo", and not the repo being
+small or the run being cheap. Those choices say how to run it; the table is where
+the user finds out what it will cost. A scan finishing in the background is not
+a reply either.
+
+If the user says no, do the clean-up in step 6 and stop.
 
 ### 3. Area workers, in waves of 2 to 3
 
